@@ -28,6 +28,27 @@ jobs:
       - name: Build bundled servers (Whisper, Llama, Windows helper)
         run: npm run servers
 
+      - name: Bypass cross-spawn makensis.cmd wrapper bug on Windows
+        shell: pwsh
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const dir = path.join("node_modules", "app-builder-lib", "out", "targets", "nsis");
+            for (const name of fs.readdirSync(dir)) {
+              if (!name.endsWith(".js")) continue;
+              const file = path.join(dir, name);
+              const src = fs.readFileSync(file, "utf8");
+              if (!src.includes("makensis.cmd")) continue;
+              const patched = src.replaceAll(
+                "makensis.cmd",
+                "windows/makensis.exe"
+              );
+              fs.writeFileSync(file, patched, "utf8");
+              console.log("Patched", file, "to invoke windows/makensis.exe directly");
+            }
+          '
+
       - name: Build Windows installer (.exe) and portable (.zip)
         run: npx electron-builder --win --x64 --publish never
 
