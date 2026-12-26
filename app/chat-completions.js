@@ -80,7 +80,7 @@ const movesOn = ([step, key, ...more]) =>
   /^(?:tab|down|right)$/.test(key.text) &&
   !more.length;
 const unsure =
-  "Opensky did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.";
+  "OpenDive did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.";
 const leavesTraces = ({ action }) => /click|^type$/.test(action);
 // What the history says about a request that never got its answer.
 const interrupted =
@@ -237,7 +237,7 @@ class ChatCompletions {
         if (turn.signal.aborted) return;
         if (!message) throw Error("No response from " + label + ".");
         // DeepSeek refuses a request with tools if an earlier answer comes back
-        // without the thoughts it sent along, also one that Opensky wrote.
+        // without the thoughts it sent along, also one that OpenDive wrote.
         if (message.reasoning_content) this.thinks = true;
         if (!message.tool_calls?.length) {
           if (typeof message.content !== "string" || !message.content.trim())

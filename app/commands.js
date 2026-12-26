@@ -379,7 +379,7 @@ const tool = {
               // then missed a “Yes, continue” until they were told to go by the
               // request. Measure both before changing this.
               description:
-                "What this step itself causes. Go by what the user asked for and what the screen says, not only by the name of the button. none: nothing from this list, such as opening, playing, choosing or typing. pay: spends money, such as buying, booking, ordering or subscribing. delete: removes anything. send: sends, posts, publishes or shares. move: moves or renames files. run: runs a command or a script. agree: accepts terms, installs something or gives access. Opensky asks the person first, except for none.",
+                "What this step itself causes. Go by what the user asked for and what the screen says, not only by the name of the button. none: nothing from this list, such as opening, playing, choosing or typing. pay: spends money, such as buying, booking, ordering or subscribing. delete: removes anything. send: sends, posts, publishes or shares. move: moves or renames files. run: runs a command or a script. agree: accepts terms, installs something or gives access. OpenDive asks the person first, except for none.",
             },
           },
         },
@@ -576,7 +576,7 @@ function validate(steps) {
   }
   return steps;
 }
-// Only model tool calls must declare an effect. Opensky's own commands
+// Only model tool calls must declare an effect. OpenDive's own commands
 // are checked locally without a model supplying their consequences.
 function validateModel(steps) {
   validate(steps);
