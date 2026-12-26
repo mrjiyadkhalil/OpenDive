@@ -484,10 +484,12 @@ function windows() {
       const [left, top, width, height] = [76, 77, 78, 79].map((index) =>
         metric(index),
       );
-      if (width <= 0 || height <= 0)
-        throw Error("Display changed. Ask again.");
+      if (width <= 0 || height <= 0) throw Error("Display changed. Ask again.");
       const encode = (value, origin, extent) =>
-        Math.min(65535, Math.max(0, Math.ceil(((value - origin) * 65536) / extent)));
+        Math.min(
+          65535,
+          Math.max(0, Math.ceil(((value - origin) * 65536) / extent)),
+        );
       const sendMouse = (dx, dy, flags) => {
         const b = Buffer.alloc(40);
         b.writeUInt32LE(0, 0); // INPUT_MOUSE
@@ -516,11 +518,7 @@ function windows() {
           const x = Math.round(from.x + ((to.x - from.x) * i) / steps);
           const y = Math.round(from.y + ((to.y - from.y) * i) / steps);
           move(x, y);
-          sendMouse(
-            encode(x, left, width),
-            encode(y, top, height),
-            0xc001,
-          );
+          sendMouse(encode(x, left, width), encode(y, top, height), 0xc001);
           await sleep(stepMs);
         }
         mayUse(active(), windowAt(to));

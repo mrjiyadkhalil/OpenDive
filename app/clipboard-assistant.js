@@ -60,8 +60,7 @@ function clipboardCommand(input) {
     /^(?:(?:write|draft)\s+(?:a\s+)?)?reply\s+to\s+(?:my\s+|the\s+)?clipboard(?:\s+text|\s+message)?(?:\s+(.+))?$/i.exec(
       text,
     );
-  if (replyEn)
-    return { kind: "reply", instruction: (replyEn[1] || "").trim() };
+  if (replyEn) return { kind: "reply", instruction: (replyEn[1] || "").trim() };
 
   if (
     /^clipboard(?:\s+er)?\s+reply\s*(?:lekho|likho|koro|dao)$/i.test(lower) ||
@@ -105,7 +104,9 @@ function clipboardCommand(input) {
 }
 
 function buildClipboardPrompt(cmd, rawText) {
-  const clipped = String(rawText || "").trim().slice(0, MAX_CLIPBOARD_CHARS);
+  const clipped = String(rawText || "")
+    .trim()
+    .slice(0, MAX_CLIPBOARD_CHARS);
   const truncatedNote =
     String(rawText || "").trim().length > MAX_CLIPBOARD_CHARS
       ? "\n[Clipboard text truncated to 12,000 characters.]"

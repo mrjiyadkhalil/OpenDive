@@ -339,7 +339,9 @@ const pages = {
         ),
       toggles(
         tr("Auto-fallback"),
-        tr("Switch to backup AI on rate limit (429), low credits (402), or busy"),
+        tr(
+          "Switch to backup AI on rate limit (429), low credits (402), or busy",
+        ),
         !!prefs.autoFallback,
         attempt((on) => set("autoFallback", on)),
       ),
@@ -513,8 +515,11 @@ const pages = {
           list.replaceChildren(tip(tr("No microphones found.")));
           return;
         }
-        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
-          (d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default",
+        const devices = (
+          await navigator.mediaDevices.enumerateDevices()
+        ).filter(
+          (d) =>
+            d.kind === "audioinput" && d.deviceId && d.deviceId !== "default",
         );
         const items = [
           {
@@ -545,10 +550,7 @@ const pages = {
       }
     };
     loadDevices();
-    return [
-      list,
-      two(btn("sec", tr("Refresh"), () => loadDevices())),
-    ];
+    return [list, two(btn("sec", tr("Refresh"), () => loadDevices()))];
   },
   monitor() {
     if (!prefs.screens?.length)
@@ -871,7 +873,9 @@ const pages = {
       maxlength: 48,
     });
     const stepsArea = h("textarea.area", {
-      placeholder: tr("One command per line:\nopen chrome\nopen vscode\nvolume 50"),
+      placeholder: tr(
+        "One command per line:\nopen chrome\nopen vscode\nvolume 50",
+      ),
       "aria-label": tr("Routine steps"),
       maxlength: 2000,
       dir: "auto",
@@ -953,7 +957,12 @@ const pages = {
             ...history
               .slice(0, 8)
               .map((item) =>
-                h("div", null, h("bdi", null, item.command), h("span", null, item.source)),
+                h(
+                  "div",
+                  null,
+                  h("bdi", null, item.command),
+                  h("span", null, item.source),
+                ),
               ),
           ),
         );
@@ -971,8 +980,7 @@ const pages = {
               tr("Save as routine"),
               quietly(async () => {
                 const label =
-                  nameInput.value.trim() ||
-                  "Routine " + (saved.length + 1);
+                  nameInput.value.trim() || "Routine " + (saved.length + 1);
                 const next = await sky.invoke("routines", "saveFromHistory", {
                   name: label,
                   count: 5,

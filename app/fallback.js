@@ -25,7 +25,9 @@ function isFallbackError(errorOrMessage) {
       : String(errorOrMessage?.message || "");
   if (!text) return false;
   // Never trigger fallback on user pauses, cancellations, or auth failures.
-  if (/^(?:Paused|Cancelled|Action cancelled|Check your .+ API key)/i.test(text))
+  if (
+    /^(?:Paused|Cancelled|Action cancelled|Check your .+ API key)/i.test(text)
+  )
     return false;
   return (
     /\b(?:402|429|503|529)\b/.test(text) ||

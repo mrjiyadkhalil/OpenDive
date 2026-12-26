@@ -60,9 +60,7 @@ function systemCommand(input) {
     /^(?:mute|unmute)\s+koro$/.test(text) ||
     /^(?:sound|volume)\s+bondho\s+koro$/.test(text) ||
     /^(?:মিউট|আনমিউট)\s*(?:করো|করুন)?$/u.test(text) ||
-    /^(?:সাউন্ড|ভলিউম|আওয়াজ|আওয়াজ)\s*(?:বন্ধ|মিউট)\s*(?:করো|করুন)?$/u.test(
-      text,
-    )
+    /^(?:সাউন্ড|ভলিউম|আওয়াজ|আওয়াজ)\s*(?:বন্ধ|মিউট)\s*(?:করো|করুন)?$/u.test(text)
   )
     return { kind: "volume_mute" };
 
@@ -90,8 +88,7 @@ function systemCommand(input) {
   const volSet =
     /^(?:set\s+)?(?:the\s+)?(?:volume|sound)\s+(?:to\s+)?(\d{1,3})\s*%?(?:\s+(?:koro|korun))?$/.exec(
       text,
-    ) ||
-    /^(?:ভলিউম|সাউন্ড)\s+(\d{1,3})\s*%?\s*(?:করো|করুন)?$/u.exec(text);
+    ) || /^(?:ভলিউম|সাউন্ড)\s+(\d{1,3})\s*%?\s*(?:করো|করুন)?$/u.exec(text);
   if (volSet) {
     const level = clampPercent(volSet[1]);
     if (level !== null) return { kind: "volume_set", level };
@@ -105,9 +102,7 @@ function systemCommand(input) {
     /^(?:screen\s+)?(?:brightness|alo)\s+(?:barao|baran|up\s+koro)$/.test(
       text,
     ) ||
-    /^(?:স্ক্রিন\s+)?(?:ব্রাইটনেস|আলো)\s*(?:বাড়াও|বাড়াও|বাড়ান|বাড়ান)$/u.test(
-      text,
-    )
+    /^(?:স্ক্রিন\s+)?(?:ব্রাইটনেস|আলো)\s*(?:বাড়াও|বাড়াও|বাড়ান|বাড়ান)$/u.test(text)
   )
     return { kind: "brightness_up", delta: 15 };
 

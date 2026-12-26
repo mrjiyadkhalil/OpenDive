@@ -322,33 +322,30 @@ const bengaliDirectCommands = new Map([
   ["double click koro", { action: "double_click" }],
   ["রাইট ক্লিক করো", { action: "right_click" }],
   ["right click koro", { action: "right_click" }],
-  [
-    "স্ক্রিনশট নাও",
-    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
-  ],
-  [
-    "স্ক্রিনশট তোলো",
-    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
-  ],
-  [
-    "screenshot nao",
-    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
-  ],
-  [
-    "screenshot tolo",
-    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
-  ],
+  ["স্ক্রিনশট নাও", { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 }],
+  ["স্ক্রিনশট তোলো", { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 }],
+  ["screenshot nao", { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 }],
+  ["screenshot tolo", { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 }],
 ]);
 
-function bengaliCommand(input, language = "auto", platform = process.platform, resolveApp) {
+function bengaliCommand(
+  input,
+  language = "auto",
+  platform = process.platform,
+  resolveApp,
+) {
   if (!bengaliCommands(language)) return;
   const key = normalize(input);
   if (!key) return;
 
   if (
-    ["পিছনে যাও", "পেছনে যাও", "pichone jao", "pechone jao", "back jao"].includes(
-      key,
-    )
+    [
+      "পিছনে যাও",
+      "পেছনে যাও",
+      "pichone jao",
+      "pechone jao",
+      "back jao",
+    ].includes(key)
   )
     return {
       action: "press",
@@ -369,8 +366,9 @@ function bengaliCommand(input, language = "auto", platform = process.platform, r
     /^(.+?)\s+(?:খোলো|খুলুন|ওপেন করো|ওপেন করুন|চালু করো|চালু করুন|kholo|khulun|open koro|open korun|chalu koro)$/u.exec(
       key,
     );
-  const openPrefix =
-    /^(?:খোলো|খুলুন|ওপেন করো|open koro|kholo)\s+(.+)$/u.exec(key);
+  const openPrefix = /^(?:খোলো|খুলুন|ওপেন করো|open koro|kholo)\s+(.+)$/u.exec(
+    key,
+  );
   const rawTarget = (openSuffix?.[1] || openPrefix?.[1] || "")
     .replace(/\s+(?:অ্যাপ|ফোল্ডার|app|folder)$/u, "")
     .trim();

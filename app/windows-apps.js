@@ -90,9 +90,7 @@ async function openWindowsApp(
   if (!windowsApps.includes(name)) {
     const appId = await findStartApp(name).catch(() => "");
     if (!appId)
-      throw Error(
-        `Could not find "${name}" in Windows installed apps.`,
-      );
+      throw Error(`Could not find "${name}" in Windows installed apps.`);
     const explorer = path.join(env.SystemRoot || "C:\\Windows", "explorer.exe");
     try {
       const child = run(explorer, ["shell:AppsFolder\\" + appId], {

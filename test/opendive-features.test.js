@@ -8,7 +8,11 @@ const { AutoResume } = require("../app/auto-resume");
 const { magneticSnap, BarBounds, compact } = require("../app/bar-bounds");
 const { local, withoutCommandPrefix, validate } = require("../app/commands");
 const { spokenStop } = require("../app/languages");
-const { hasWakeWord, stripWakeWord, WakeWordGate } = require("../app/wake-word");
+const {
+  hasWakeWord,
+  stripWakeWord,
+  WakeWordGate,
+} = require("../app/wake-word");
 const {
   ActionHistory,
   RoutineStore,

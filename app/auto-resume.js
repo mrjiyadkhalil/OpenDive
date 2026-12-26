@@ -58,9 +58,7 @@ class AutoResume {
     };
 
     const moved = (a, b) =>
-      !!a &&
-      !!b &&
-      Math.hypot(a.x - b.x, a.y - b.y) > this.moveThreshold;
+      !!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) > this.moveThreshold;
 
     const countsChanged = (a, b) =>
       !!a &&

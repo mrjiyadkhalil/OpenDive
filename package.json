@@ -3,7 +3,7 @@
   "productName": "OpenDive",
   "version": "0.9.17-opendive.1",
   "private": true,
-  "description": "OpenDive — Open-source AI desktop agent (enhanced fork of Opensky) with universal Windows app search, visual coordinate grid, Windows drag & drop, and Antigravity integration",
+  "description": "OpenDive - Open-source AI desktop agent for Windows, macOS, and Linux",
   "author": "Saad Kamal and Opensky contributors",
   "main": "app/main.js",
   "scripts": {
@@ -173,7 +173,7 @@
         "assets/icon.png"
       ]
     },
-    "artifactName": "Opensky-${version}-${os}-${arch}.${ext}",
+    "artifactName": "OpenDive-${version}-${os}-${arch}.${ext}",
     "extraResources": [
       "LICENSE"
     ],
@@ -185,7 +185,7 @@
       "oneClick": true,
       "perMachine": false,
       "packElevateHelper": false,
-      "artifactName": "Opensky-${version}-win-${arch}-Setup.exe"
+      "artifactName": "OpenDive-${version}-win-${arch}-Setup.exe"
     }
   },
   "devDependencies": {

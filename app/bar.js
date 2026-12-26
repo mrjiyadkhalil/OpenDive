@@ -154,7 +154,12 @@ function show(next, text = "") {
   clearInterval(recordTimer);
   mode = next;
   said = text;
-  if (next === "idle" || next === "done" || next === "paused" || next === "recording")
+  if (
+    next === "idle" ||
+    next === "done" ||
+    next === "paused" ||
+    next === "recording"
+  )
     caption = "";
   else if (next === "listening" && !text) caption = "";
   hint = "";

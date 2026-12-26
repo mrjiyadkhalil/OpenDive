@@ -4319,7 +4319,9 @@ async function handleClipboardCommand(cmd) {
   const clipText = clipboard.readText().trim();
   if (!clipText) return tr("Your clipboard is empty.");
   if (!configured())
-    return tr("Choose a connection in Settings to use the clipboard assistant.");
+    return tr(
+      "Choose a connection in Settings to use the clipboard assistant.",
+    );
   const prompt = buildClipboardPrompt(cmd, clipText);
   await askWithFallback(prompt);
   return undefined;
@@ -4329,9 +4331,7 @@ async function handleRoutineCommand(cmd, fromVoice = false) {
   if (cmd.op === "list") {
     const list = store.list();
     if (!list.length) return tr("No saved routines yet.");
-    return list
-      .map((r) => `**${r.name}** — ${r.steps.join(" → ")}`)
-      .join("\n");
+    return list.map((r) => `**${r.name}** — ${r.steps.join(" → ")}`).join("\n");
   }
   if (cmd.op === "history") {
     const items = actionHistory.list(12);
