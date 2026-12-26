@@ -121,8 +121,9 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
       console.warn(
         "Local AI will be slow on Windows for ARM. Run npm run servers:arm64 before a release.",
       );
+    const exeName = (require("../package.json").productName || "Opensky") + ".exe";
     for (const [file, machine] of [
-      [join(root, "..", "Opensky.exe"), cpu],
+      [join(root, "..", exeName), cpu],
       [binding, cpu],
       [join(root, "llama", "llama-server.exe"), cpu],
       ...require("../app/whisper")
