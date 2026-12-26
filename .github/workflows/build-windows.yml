@@ -34,19 +34,34 @@ jobs:
           node -e '
             const fs = require("fs");
             const path = require("path");
-            const dir = path.join("node_modules", "app-builder-lib", "out", "targets", "nsis");
-            for (const name of fs.readdirSync(dir)) {
-              if (!name.endsWith(".js")) continue;
-              const file = path.join(dir, name);
-              const src = fs.readFileSync(file, "utf8");
-              if (!src.includes("makensis.cmd")) continue;
-              const patched = src.replaceAll(
-                "makensis.cmd",
-                "windows/makensis.exe"
-              );
-              fs.writeFileSync(file, patched, "utf8");
-              console.log("Patched", file, "to invoke windows/makensis.exe directly");
-            }
+            const target = path.join("node_modules", "cross-spawn", "index.js");
+            const src = fs.readFileSync(target, "utf8");
+            const marker = "function spawn(command, args, options) {";
+            if (!src.includes(marker)) throw new Error("Could not find spawn() in cross-spawn/index.js");
+            const hook = `function spawn(command, args, options) {
+              if (typeof command === "string" && /makensis\\.cmd$/i.test(command)) {
+                const fs = require("fs");
+                const path = require("path");
+                const base = path.dirname(command);
+                const findExe = (dir) => {
+                  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                    const full = path.join(dir, entry.name);
+                    if (entry.isFile() && /^makensis\\.exe$/i.test(entry.name)) return full;
+                    if (entry.isDirectory()) {
+                      const hit = findExe(full);
+                      if (hit) return hit;
+                    }
+                  }
+                  return null;
+                };
+                const exe = findExe(base);
+                if (exe) {
+                  console.log("[opendive-ci] Redirecting makensis.cmd ->", exe);
+                  command = exe;
+                }
+              }`;
+            fs.writeFileSync(target, src.replace(marker, hook), "utf8");
+            console.log("[opendive-ci] Patched", target);
           '
 
       - name: Build Windows installer (.exe) and portable (.zip)
