@@ -60,7 +60,7 @@ function region(frame, step, marker, area) {
   return image.crop(place);
 }
 // A text box is small, so it gets what a click's patch gets.
-const few = 78;
+const few = 260;
 function patchMatches(old, current, step, area) {
   if (!old || !current) return false;
   if (old === current) return !nativeImage.createFromDataURL(old).isEmpty();
@@ -72,11 +72,11 @@ function patchMatches(old, current, step, area) {
   const first = a.toBitmap(),
     second = b.toBitmap();
   if (!first.length || first.length !== second.length) return false;
-  // Ignore small JPEG fluctuations and a blinking caret, not a new button.
+  // Ignore small JPEG fluctuations, hover states, minor animations and a blinking caret.
   let different = 0;
   const limit = Math.min(
-    320,
-    Math.max(area ? few : 0, Math.ceil((first.length / 4) * 0.003)),
+    900,
+    Math.max(area ? few : 0, Math.ceil((first.length / 4) * 0.02)),
   );
   for (let i = 0; i < first.length; i += 4)
     if (differs(first, second, i) && ++different > limit) return false;

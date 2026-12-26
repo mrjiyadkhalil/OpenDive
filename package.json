@@ -1,9 +1,9 @@
 {
-  "name": "opensky",
-  "productName": "Opensky",
-  "version": "0.9.17",
+  "name": "opendive",
+  "productName": "OpenDive",
+  "version": "0.9.17-opendive.1",
   "private": true,
-  "description": "Control your desktop by voice or text",
+  "description": "OpenDive — Open-source AI desktop agent (enhanced fork of Opensky) with universal Windows app search, visual coordinate grid, Windows drag & drop, and Antigravity integration",
   "author": "Saad Kamal and Opensky contributors",
   "main": "app/main.js",
   "scripts": {
@@ -43,7 +43,7 @@
     "costs": "node scripts/costs.js"
   },
   "build": {
-    "appId": "app.opensky.desktop",
+    "appId": "app.opendive.desktop",
     "files": [
       "app/**",
       "assets/**",

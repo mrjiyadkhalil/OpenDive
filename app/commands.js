@@ -53,7 +53,7 @@ function appName(text) {
 }
 // Keep the initial instructions and first-call correction in sync.
 const openHint =
-  "Use open only for listed app and folder names. It cannot search. For an unlisted app, use a clearly identified icon on the current screen or explain the limitation. Never substitute a different app. For a website, open browser, press primary+l, type its address and press enter.";
+  "Use open with any installed app or folder name (such as chrome, notepad, telegram, downloads). On Windows, open automatically searches installed Start Menu apps. For a website, open browser, press primary+l, type its address and press enter.";
 const shortcutHint =
   "Use press for one key or chord such as down, enter, primary+l or primary+c. Modifiers (primary for Cmd or Ctrl, ctrl, alt, shift, meta) cannot be pressed alone.";
 
@@ -284,6 +284,7 @@ const actions = [
   "click",
   "double_click",
   "right_click",
+  "drag",
   "scroll",
   "press",
   "type",
@@ -299,7 +300,7 @@ const number = { type: "number", minimum: 0, maximum: 1000 };
 const maxSteps = 8;
 // An AI that never finishes would click and cost money forever. Each request
 // gets this many rounds. Then the person decides if it should go on.
-const maxRounds = 20;
+const maxRounds = 50;
 const longPause =
   "Paused · This is taking a while. Check the screen, then carry on if it’s going well.";
 const tool = {
@@ -321,6 +322,8 @@ const tool = {
             action: { type: "string", enum: actions },
             x: number,
             y: number,
+            x2: number,
+            y2: number,
             w: number,
             h: number,
             text: {
@@ -491,9 +494,17 @@ function validate(steps) {
       );
     if (a === "open") {
       const name = appName(s.text);
-      if (!appNames.includes(name))
+      if (process.platform !== "win32" && !appNames.includes(name))
         throw new UnsupportedCommand("Unsupported app", openHint);
       s.text = name;
+    }
+    if (a === "drag") {
+      if (
+        ![s.x, s.y, s.x2, s.y2].every(
+          (n) => Number.isFinite(n) && n >= 0 && n <= 1000,
+        )
+      )
+        throw new InvalidPosition("Invalid drag coordinates");
     }
     if (a === "press") {
       s.text = normalizeShortcut(s.text);

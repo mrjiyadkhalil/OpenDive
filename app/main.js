@@ -2324,7 +2324,10 @@ async function openProgram(name) {
     await driver.launch(name);
     return;
   }
-  if (process.platform === "win32" && windowsApps.includes(name))
+  if (
+    process.platform === "win32" &&
+    (windowsApps.includes(name) || !Object.hasOwn(programs, name))
+  )
     return openWindowsApp(name);
   const target = programs[name][mac ? 0 : 1];
   if (mac) {

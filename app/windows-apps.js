@@ -1,4 +1,6 @@
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const execFileAsync = promisify(execFile);
 const { once } = require("node:events");
 const { statSync, realpathSync } = require("node:fs");
 const { win32: path } = require("node:path");
@@ -54,7 +56,28 @@ function registered(family) {
   return result === 122 && count.readUInt32LE() > 0; // ERROR_INSUFFICIENT_BUFFER
 }
 
-// No PATH search. Only fixed locations or an exact packaged app ID can launch.
+async function findStartApp(query) {
+  const psScript = [
+    "$q = $env:OPENSKY_APP_QUERY.Trim().ToLower()",
+    "$apps = Get-StartApps",
+    "$m = $apps | Where-Object { $_.Name.ToLower() -eq $q } | Select-Object -First 1",
+    "if (-not $m) { $m = $apps | Where-Object { $_.Name.ToLower().StartsWith($q) } | Select-Object -First 1 }",
+    "if (-not $m) { $m = $apps | Where-Object { $_.Name.ToLower().Contains($q) } | Select-Object -First 1 }",
+    "if ($m) { Write-Output $m.AppID }",
+  ].join("; ");
+  const { stdout } = await execFileAsync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", psScript],
+    {
+      env: { ...process.env, OPENSKY_APP_QUERY: query },
+      timeout: 8000,
+      windowsHide: true,
+    },
+  );
+  return stdout.trim().split(/\r?\n/)[0]?.trim() || "";
+}
+
+// Built-in Windows apps + Start Menu search fallback for any installed app.
 async function openWindowsApp(
   name,
   {
@@ -64,7 +87,26 @@ async function openWindowsApp(
     run = spawn,
   } = {},
 ) {
-  if (!windowsApps.includes(name)) throw Error("Unsupported app");
+  if (!windowsApps.includes(name)) {
+    const appId = await findStartApp(name).catch(() => "");
+    if (!appId)
+      throw Error(
+        `Could not find "${name}" in Windows installed apps.`,
+      );
+    const explorer = path.join(env.SystemRoot || "C:\\Windows", "explorer.exe");
+    try {
+      const child = run(explorer, ["shell:AppsFolder\\" + appId], {
+        detached: true,
+        stdio: "ignore",
+        shell: false,
+      });
+      await once(child, "spawn");
+      child.unref();
+      return;
+    } catch {
+      throw Error("Could not open " + name + ".");
+    }
+  }
   const app = apps[name];
   const candidates = [];
   const add = (root, relative) => {
