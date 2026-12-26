@@ -15,6 +15,7 @@ let prefs,
   // voice session that is starting here.
   mode = "idle",
   said = "",
+  caption = "",
   hint = "",
   over = false,
   voice = false,
@@ -40,6 +41,7 @@ let size = { width: 240, height: 42 },
 const measure = document.createElement("canvas").getContext("2d");
 function wantedWidth() {
   if (!$("sheet").hidden || !$("settings").hidden) return 352;
+  if (!$("captions").hidden) return 352;
   // Pointing at the bar shows Settings in the field's room. Growing from the
   // center would move the microphone out from under the pointer.
   if (mode === "idle" && (!hint || input.value)) return input.value ? 320 : 240;
@@ -109,6 +111,17 @@ function refresh() {
   closeReply.setAttribute("aria-label", closeReply.title);
   $("words").hidden = idle || (mode === "listening" && !said);
   $("words").textContent = said;
+  const showCaptions =
+    !!caption &&
+    (mode === "listening" || mode === "working") &&
+    $("settings").hidden;
+  $("captions").hidden = !showCaptions;
+  if (showCaptions) {
+    $("caption-text").textContent = caption;
+    $("captions").scrollTop = $("captions").scrollHeight;
+  } else {
+    $("caption-text").textContent = "";
+  }
   $("rec").hidden = !recording;
   $("wave").hidden = mode !== "listening";
   $("gear").hidden = !idle || !!prefs?.wayland;
@@ -141,6 +154,9 @@ function show(next, text = "") {
   clearInterval(recordTimer);
   mode = next;
   said = text;
+  if (next === "idle" || next === "done" || next === "paused" || next === "recording")
+    caption = "";
+  else if (next === "listening" && !text) caption = "";
   hint = "";
   if (!["idle", "listening"].includes(next)) closeSheet();
   announce(next === "listening" ? tr("Listening") : text);
@@ -361,6 +377,7 @@ function reset() {
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   voice = audioReady = busy = waiting = false;
+  caption = "";
   if (!["idle", "done", "paused"].includes(mode)) show("idle");
   refresh();
 }
@@ -370,9 +387,26 @@ async function startVoice(automatic, trialId) {
   if (v !== version || !session) return;
   voice = true;
   show("listening");
-  const mic = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  });
+  const baseAudio = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+  };
+  let mic;
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({
+      audio: prefs?.micDeviceId
+        ? { ...baseAudio, deviceId: { exact: prefs.micDeviceId } }
+        : baseAudio,
+    });
+  } catch (err) {
+    if (
+      prefs?.micDeviceId &&
+      ["OverconstrainedError", "NotFoundError"].includes(err?.name)
+    ) {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+    } else throw err;
+  }
   if (v !== version) {
     mic.getTracks().forEach((t) => t.stop());
     return;
@@ -843,11 +877,12 @@ sky.on("ui", async (name, data) => {
       break;
     }
     case "partial":
+      caption = typeof data === "string" ? data.trim() : "";
       if (mode === "listening") {
         waiting = false;
-        said = data;
-        refresh();
+        said = caption;
       }
+      refresh();
       break;
     case "record":
       record(data);

@@ -122,6 +122,11 @@ class ChatCompletions {
         text = await this.speech.transcript(audio, turn.signal, pending);
         if (turn.signal.aborted) return;
         if (!text) return noTranscript(this, pending);
+        const wake = this.wakeCheck?.(text);
+        if (wake?.action === "ignore")
+          return noTranscript(this, { brief: true });
+        if (wake?.action === "wake") return this.missed?.(true);
+        if (wake?.text) text = wake.text;
         this.partial?.(text);
         const workflow = this.workflow?.(text);
         if (workflow) {

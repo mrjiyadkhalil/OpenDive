@@ -3,6 +3,16 @@
 let page = "";
 const followsWindow = () =>
   prefs.screens?.some((s) => s.id === "auto" && s.selected);
+function currentMonitorLabel() {
+  const screens = prefs.screens || [];
+  const index = screens.findIndex((s) => s.selected);
+  if (index < 0) return tr("The screen I’m using");
+  const current = screens[index];
+  if (current.id === "auto") return tr("The screen I’m using");
+  return current.main
+    ? tr("Main screen")
+    : current.label || tr("Screen {number}", { number: index });
+}
 const here = () =>
   tr(
     prefs.platform === "darwin"
@@ -196,7 +206,20 @@ const pages = {
               })
             : tr("Turned into text on {computer}", { computer: here() }),
       ),
+      prefs.voice &&
+        section(
+          "microphone",
+          tr("Microphone"),
+          prefs.micDeviceLabel || tr("System default"),
+        ),
+      prefs.screens?.length > 1 &&
+        section("monitor", tr("Monitor"), currentMonitorLabel()),
       section("ask", tr("Ask before"), tr(askNames[prefs.reviewMode])),
+      section(
+        "routines",
+        tr("Routines & history"),
+        tr("One-command routines and recent actions"),
+      ),
       section(
         "access",
         tr("Access"),
@@ -314,6 +337,48 @@ const pages = {
             return connect(next.connection, next.id);
           }),
         ),
+      toggles(
+        tr("Auto-fallback"),
+        tr("Switch to backup AI on rate limit (429), low credits (402), or busy"),
+        !!prefs.autoFallback,
+        attempt((on) => set("autoFallback", on)),
+      ),
+      prefs.autoFallback &&
+        section(
+          "fallback",
+          tr("Backup AI"),
+          prefs.fallbackProvider
+            ? tr(serviceName(prefs.fallbackProvider))
+            : tr("None selected"),
+        ),
+    ];
+  },
+  fallback() {
+    const available = prefs.backupProviders || [];
+    const list = [
+      {
+        value: "",
+        title: tr("None"),
+        detail: tr("Do not switch automatically"),
+      },
+      ...available.map((id) => ({
+        value: id,
+        title: tr(serviceName(id)),
+        detail: prefs.models?.[id] ? modelName(prefs.models[id]) : "",
+      })),
+    ];
+    return [
+      choices(
+        tr("Backup AI"),
+        list,
+        prefs.fallbackProvider || "",
+        attempt((id) => set("fallbackProvider", id)),
+      ),
+      tip(
+        tr(
+          "Used automatically when your main AI is busy, rate-limited, or out of credits. Local AI never falls back to cloud.",
+        ),
+      ),
     ];
   },
   models() {
@@ -409,6 +474,12 @@ const pages = {
       ),
       section("language", tr("Language"), languageName(prefs.language)),
       prefs.voice &&
+        section(
+          "microphone",
+          tr("Microphone"),
+          prefs.micDeviceLabel || tr("System default"),
+        ),
+      prefs.voice &&
         toggles(
           tr("Start listening when Opensky opens"),
           prefs.hears === "ai" &&
@@ -424,7 +495,87 @@ const pages = {
           prefs.autoListen,
           attempt((on) => set("autoListen", on)),
         ),
+      prefs.voice &&
+        toggles(
+          tr("Wake word (“Hey OpenDive”)"),
+          tr("Wait for “Hey OpenDive” before acting on voice commands"),
+          !!prefs.wakeWord,
+          attempt((on) => set("wakeWord", on)),
+        ),
       hearing(),
+    ];
+  },
+  microphone() {
+    const list = h("div", null, tip(tr("Looking…")));
+    const loadDevices = async () => {
+      try {
+        if (!navigator.mediaDevices?.enumerateDevices) {
+          list.replaceChildren(tip(tr("No microphones found.")));
+          return;
+        }
+        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+          (d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default",
+        );
+        const items = [
+          {
+            value: "",
+            title: tr("System default"),
+            detail: tr("Follows your system audio setting"),
+          },
+          ...devices.map((d, i) => ({
+            value: d.deviceId,
+            title: d.label || tr("Microphone {number}", { number: i + 1 }),
+            detail: "",
+          })),
+        ];
+        list.replaceChildren(
+          choices(
+            tr("Microphone"),
+            items,
+            prefs.micDeviceId || "",
+            attempt(async (id) => {
+              const picked = items.find((item) => item.value === id);
+              await set("micDeviceId", id);
+              await set("micDeviceLabel", id ? picked?.title || "" : "");
+            }),
+          ),
+        );
+      } catch {
+        list.replaceChildren(tip(tr("Couldn’t list microphones."), "warn"));
+      }
+    };
+    loadDevices();
+    return [
+      list,
+      two(btn("sec", tr("Refresh"), () => loadDevices())),
+    ];
+  },
+  monitor() {
+    if (!prefs.screens?.length)
+      return [tip(tr("Only one monitor is connected."))];
+    return [
+      choices(
+        tr("Monitor"),
+        prefs.screens.map(({ id, main, label, width, height }, i) =>
+          id === "auto"
+            ? {
+                value: id,
+                title: tr("The screen I’m using"),
+                detail: tr("Follows the window you work in"),
+              }
+            : {
+                value: id,
+                title: main
+                  ? tr("Main screen")
+                  : tr("Screen {number}", { number: i }),
+                detail: [label, width + " × " + height]
+                  .filter(Boolean)
+                  .join(" · "),
+              },
+        ),
+        prefs.screens.find((s) => s.selected)?.id,
+        attempt((id) => set("workScreen", id)),
+      ),
     ];
   },
   language() {
@@ -712,14 +863,147 @@ const pages = {
       ),
     ];
   },
+  routines() {
+    const box = h("div", null, tip(tr("Looking…")));
+    const nameInput = h("input.find", {
+      placeholder: tr("Routine name (e.g. Work mode)"),
+      "aria-label": tr("Routine name"),
+      maxlength: 48,
+    });
+    const stepsArea = h("textarea.area", {
+      placeholder: tr("One command per line:\nopen chrome\nopen vscode\nvolume 50"),
+      "aria-label": tr("Routine steps"),
+      maxlength: 2000,
+      dir: "auto",
+    });
+    const render = ({ routines: saved = [], history = [] }) => {
+      const nodes = [];
+      nodes.push(h(".lab", null, tr("Saved routines")));
+      if (!saved.length) {
+        nodes.push(
+          tip(
+            tr(
+              "No routines yet. Save one below or say “save routine Work mode: open chrome, open vscode”.",
+            ),
+          ),
+        );
+      } else {
+        for (const r of saved) {
+          nodes.push(
+            row(
+              r.name,
+              r.steps.join(" → "),
+              h(
+                "span",
+                null,
+                btn(
+                  "pri sm",
+                  tr("Run"),
+                  quietly(async () => {
+                    closeSettings();
+                    await sky.invoke("routines", "run", { name: r.name });
+                  }),
+                ),
+                " ",
+                btn(
+                  "sec sm",
+                  tr("Delete"),
+                  quietly(async () => {
+                    render(
+                      await sky.invoke("routines", "delete", { name: r.name }),
+                    );
+                  }),
+                ),
+              ),
+            ),
+          );
+        }
+      }
+      nodes.push(h(".lab", null, tr("Create routine")));
+      nodes.push(nameInput, stepsArea);
+      nodes.push(
+        two(
+          btn(
+            "pri",
+            tr("Save routine"),
+            quietly(async () => {
+              const steps = stepsArea.value
+                .split("\n")
+                .map((s) => s.trim())
+                .filter(Boolean);
+              const next = await sky.invoke("routines", "save", {
+                name: nameInput.value,
+                steps,
+              });
+              nameInput.value = "";
+              stepsArea.value = "";
+              render(next);
+            }),
+          ),
+        ),
+      );
+      nodes.push(h(".lab", null, tr("Recent actions")));
+      if (!history.length) {
+        nodes.push(tip(tr("Recent commands will appear here.")));
+      } else {
+        nodes.push(
+          h(
+            ".cmds",
+            null,
+            ...history
+              .slice(0, 8)
+              .map((item) =>
+                h("div", null, h("bdi", null, item.command), h("span", null, item.source)),
+              ),
+          ),
+        );
+        nodes.push(
+          two(
+            btn(
+              "sec",
+              tr("Clear history"),
+              quietly(async () => {
+                render(await sky.invoke("routines", "clearHistory"));
+              }),
+            ),
+            btn(
+              "pri",
+              tr("Save as routine"),
+              quietly(async () => {
+                const label =
+                  nameInput.value.trim() ||
+                  "Routine " + (saved.length + 1);
+                const next = await sky.invoke("routines", "saveFromHistory", {
+                  name: label,
+                  count: 5,
+                });
+                nameInput.value = "";
+                render(next);
+              }),
+            ),
+          ),
+        );
+      }
+      box.replaceChildren(...nodes);
+      fit();
+    };
+    sky
+      .invoke("routines", "list")
+      .then(render, (err) => box.replaceChildren(tip(tr(reason(err)), "warn")));
+    return [box];
+  },
 };
 const titles = {
   ai: ["Your AI", "main"],
+  fallback: ["Backup AI", "ai"],
   models: ["More models", "ai"],
   switch: ["Switch AI", "ai"],
   voice: ["Voice", "main"],
+  microphone: ["Microphone", "main"],
+  monitor: ["Monitor", "main"],
   language: ["Language", "voice"],
   ask: ["Ask before", "main"],
+  routines: ["Routines & history", "main"],
   access: ["Access", "main"],
   checks: ["Computer check", "access"],
   shortcut: ["Shortcut", "main"],

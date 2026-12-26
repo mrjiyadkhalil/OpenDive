@@ -428,6 +428,10 @@ class Subscription {
       if (this.closed || g !== this.generation) return;
       this.voiceTurn = null;
       if (!text) return noTranscript(this, pending);
+      const wake = this.wakeCheck?.(text);
+      if (wake?.action === "ignore") return noTranscript(this, { brief: true });
+      if (wake?.action === "wake") return this.missed?.(true);
+      if (wake?.text) text = wake.text;
       this.partial?.(text);
       const workflow = this.workflow?.(text);
       if (workflow) {

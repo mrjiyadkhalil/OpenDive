@@ -73,6 +73,86 @@ class BarBounds {
     this.last = { x, y, width, height };
     return this.last;
   }
+
+  // Magnetically dock the bar to the nearest screen edge (or horizontal center)
+  // when dragged close to an edge, Skydive-style.
+  snap(screen, reported, options) {
+    const size = this.last
+      ? { width: this.last.width, height: this.last.height }
+      : { width: reported.width, height: reported.height };
+    const { workArea } = screen.getDisplayMatching(reported);
+    const rect = {
+      x: reported.x,
+      y: reported.y,
+      width: size.width,
+      height: size.height,
+    };
+    const next = magneticSnap(workArea, rect, options);
+    this.center = next.x + next.width / 2;
+    this.top = next.y;
+    this.dragged = true;
+    this.docked = next.edge;
+    this.last = {
+      x: next.x,
+      y: next.y,
+      width: next.width,
+      height: next.height,
+    };
+    return next;
+  }
+}
+
+function magneticSnap(
+  workArea,
+  rect,
+  { threshold = 36, centerThreshold = 42, margin = 8 } = {},
+) {
+  const minX = workArea.x;
+  const maxX = Math.max(minX, workArea.x + workArea.width - rect.width);
+  const minY = workArea.y;
+  const maxY = Math.max(minY, workArea.y + workArea.height - rect.height);
+  const clampX = (v) => Math.max(minX, Math.min(maxX, Math.round(v)));
+  const clampY = (v) => Math.max(minY, Math.min(maxY, Math.round(v)));
+
+  let x = clampX(rect.x);
+  let y = clampY(rect.y);
+  const edges = [];
+
+  const leftDist = Math.abs(x - (minX + margin));
+  const rightDist = Math.abs(x - (maxX - margin));
+  const topDist = Math.abs(y - (minY + margin));
+  const bottomDist = Math.abs(y - (maxY - margin));
+  const centerX = clampX(workArea.x + (workArea.width - rect.width) / 2);
+  const centerDist = Math.abs(x - centerX);
+
+  if (leftDist <= threshold && leftDist <= rightDist) {
+    x = clampX(minX + margin);
+    edges.push("left");
+  } else if (rightDist <= threshold) {
+    x = clampX(maxX - margin);
+    edges.push("right");
+  } else if (centerDist <= centerThreshold) {
+    x = centerX;
+    edges.push("center");
+  }
+
+  if (topDist <= threshold && topDist <= bottomDist) {
+    y = clampY(minY + margin);
+    edges.push("top");
+  } else if (bottomDist <= threshold) {
+    y = clampY(maxY - margin);
+    edges.push("bottom");
+  }
+
+  const snapped = edges.length > 0 && (x !== rect.x || y !== rect.y);
+  return {
+    x,
+    y,
+    width: rect.width,
+    height: rect.height,
+    snapped,
+    edge: edges.length ? edges.join("-") : null,
+  };
 }
 // Windows makes no window lower than a title bar on the main display, also on a
 // display with a smaller scale. The bar would get a strip below it there that
@@ -153,4 +233,11 @@ function watchDisplays(screen, mac) {
     return true;
   };
 }
-module.exports = { compact, BarBounds, trim, onlyRoom, watchDisplays };
+module.exports = {
+  compact,
+  BarBounds,
+  magneticSnap,
+  trim,
+  onlyRoom,
+  watchDisplays,
+};

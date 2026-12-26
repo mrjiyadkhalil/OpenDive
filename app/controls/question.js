@@ -142,6 +142,9 @@ function question(
   } else if (action === "press") {
     title = tr("Press {keys}?", { keys: keyNames(step.text, platform) });
     details = where ? tr("In {app}.", { app: where }) : "";
+  } else if (action === "drag") {
+    title = tr("Drag on screen?");
+    details = where ? tr("In {app}.", { app: where }) : "";
   } else if (name) {
     title = tr(verbs[action], { name });
     details =

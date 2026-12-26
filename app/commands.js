@@ -1,4 +1,9 @@
-const { quickCommand, withoutTrailingPunctuation } = require("./languages");
+const {
+  bengaliCommand,
+  bengaliCommands,
+  quickCommand,
+  withoutTrailingPunctuation,
+} = require("./languages");
 const { shortcut } = require("./shortcuts");
 const { windowsApps } = require("./windows-apps");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
@@ -132,10 +137,13 @@ function normalizeShortcut(value) {
 }
 
 // Workflows also accept these prefixes but their values are case-sensitive.
-// Whisper can write the greeting as a sentence, such as “Hey Opensky. Scroll down.”
+// Whisper can write the greeting as a sentence, such as “Hey OpenDive. Scroll down.”
 function withoutCommandPrefix(input) {
   return input
-    .replace(/^(?:hey,?\s+)?open\s*sky[,.!]?\s+/i, "")
+    .replace(
+      /^(?:(?:hey|ok|okay),?\s+)?(?:open\s*dive|open\s*sky|হেই\s+ওপেন\s*ডাইভ|ওপেন\s*ডাইভ)[,.!।?]?\s+/iu,
+      "",
+    )
     .replace(/^(?:please,?\s+)?(?:can|could)\s+you\s+/i, "")
     .replace(/^please,?\s+/i, "");
 }
@@ -227,6 +235,22 @@ function local(input, language, platform = process.platform) {
   if (text === "click") return { action: "click" };
   const record = /^record (\d+)(?: seconds?)?$/.exec(text);
   if (record) return { action: "record", seconds: +record[1] };
+  const bn = bengaliCommand(
+    withoutCommandPrefix(input.trim()),
+    language,
+    platform,
+    (candidate) => {
+      const name = appName(candidate);
+      if (
+        folders.includes(name) ||
+        Object.hasOwn(programs, name) ||
+        (platform === "win32" && windowsApps.includes(name))
+      )
+        return name;
+      return null;
+    },
+  );
+  if (bn) return bn;
   return quickCommand(input, language);
 }
 
@@ -267,6 +291,10 @@ class LocalCommands {
       ) ||
         (chineseCommands(language) &&
           /^(?:再滚动一点|再滾動一點|再捲動一點)[。！？.!?]?$/.test(
+            input.trim(),
+          )) ||
+        (bengaliCommands(language) &&
+          /^(?:আরেকটু|আরো একটু|আরেকটু স্ক্রল করো|arektu|aro ektu|arektu scroll koro)[।.!?]?$/iu.test(
             input.trim(),
           )))
     )

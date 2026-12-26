@@ -1,5 +1,6 @@
 const { languageCode } = require("./languages");
 const { pointerMode } = require("./input-guard");
+const { defaults } = require("./providers");
 
 // Settings apply one at a time, as soon as someone changes them. Each has its
 // own check, so a window can't store anything else.
@@ -12,12 +13,18 @@ const options = {
   shareControls: flag,
   oneWindow: flag,
   automaticUpdates: flag,
+  autoResume: flag,
+  wakeWord: flag,
+  autoFallback: flag,
+  fallbackProvider: (value) => value === "" || Object.hasOwn(defaults, value),
   reviewMode: (value) => ["matters", "all", "never"].includes(value),
   speed: (value) => ["", "priority", "ultrafast"].includes(value),
   pointerMode: (value) => value === pointerMode(value),
   language: (value) =>
     typeof value === "string" && languageCode(value) === value,
   preferences: (value) => typeof value === "string" && value.length <= 3000,
+  micDeviceId: (value) => typeof value === "string" && value.length <= 256,
+  micDeviceLabel: (value) => typeof value === "string" && value.length <= 256,
   show: (value) => ["bar", "dock", "both"].includes(value),
   setupStep: (value) =>
     typeof value === "string" && /^[a-z]{1,20}$/.test(value),

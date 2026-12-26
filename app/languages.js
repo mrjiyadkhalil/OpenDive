@@ -98,9 +98,18 @@ const stopText = (text) =>
       .replaceAll("’", "'")
       .replace(/^\s*¡/u, ""),
   );
-const stops = new Set(
-  Object.values(phrases).flatMap(({ stop }) => [stop].flat().map(stopText)),
-);
+const stops = new Set([
+  ...Object.values(phrases).flatMap(({ stop }) => [stop].flat().map(stopText)),
+  // Banglish and natural Bengali stop phrases (leaving out "বন্ধ করো").
+  "thamo",
+  "thamun",
+  "tham",
+  "stop koro",
+  "stop korun",
+  "shona bondho koro",
+  "shona bondho korun",
+  "থাম",
+]);
 const spokenStop = (text) => stops.has(stopText(text));
 // Never fuzzy-match a transcript or treat a fragment of a request as an action.
 // Keep the phrasebook limited to scroll and opening two known applications.
@@ -163,6 +172,217 @@ function languageCatalog() {
     .sort((a, b) => a.label.localeCompare(b.label, "en"));
   return catalog;
 }
+// Bangla and Banglish (romanized Bengali) local voice commands.
+const bengaliCommands = (language = "auto") =>
+  ["auto", "bn", "en"].includes(languageCode(language));
+
+const bengaliAppAliases = {
+  ক্রোম: "chrome",
+  "গুগল ক্রোম": "chrome",
+  ব্রাউজার: "browser",
+  ক্যালকুলেটর: "calculator",
+  নোটপ্যাড: "notepad",
+  নোটস: "notes",
+  ফাইল: "files",
+  ফাইলস: "files",
+  "ফাইল এক্সপ্লোরার": "files",
+  সেটিংস: "settings",
+  মিউজিক: "music",
+  স্পটিফাই: "spotify",
+  ক্যামেরা: "camera",
+  ক্যালেন্ডার: "calendar",
+  মেইল: "mail",
+  স্ল্যাক: "slack",
+  ডিসকর্ড: "discord",
+  ভিসকোড: "vscode",
+  "ভিএস কোড": "vscode",
+  এজ: "edge",
+  ওয়ার্ড: "word",
+  ওয়ার্ড: "word",
+  এক্সেল: "excel",
+  টার্মিনাল: "terminal",
+  ডাউনলোড: "downloads",
+  ডাউনলোডস: "downloads",
+  ডেস্কটপ: "desktop",
+  ডকুমেন্টস: "documents",
+  পিকচার্স: "pictures",
+  ছবি: "pictures",
+  ভিডিও: "videos",
+  ভিডিওস: "videos",
+  টেলিগ্রাম: "telegram",
+  হোয়াটসঅ্যাপ: "whatsapp",
+  হোয়াটসঅ্যাপ: "whatsapp",
+};
+
+const bengaliDirectCommands = new Map([
+  // Scroll down
+  ["নিচে স্ক্রল করো", { action: "scroll", dy: 600 }],
+  ["নিচে স্ক্রল করুন", { action: "scroll", dy: 600 }],
+  ["নিচে যাও", { action: "scroll", dy: 600 }],
+  ["নিচে যান", { action: "scroll", dy: 600 }],
+  ["নিচে নামো", { action: "scroll", dy: 600 }],
+  ["নিচে নামুন", { action: "scroll", dy: 600 }],
+  ["একটু নিচে যাও", { action: "scroll", dy: 200 }],
+  ["একটু নিচে স্ক্রল করো", { action: "scroll", dy: 200 }],
+  ["আরো নিচে যাও", { action: "scroll", dy: 600 }],
+  ["আরো নিচে স্ক্রল করো", { action: "scroll", dy: 600 }],
+  ["niche scroll koro", { action: "scroll", dy: 600 }],
+  ["niche scroll korun", { action: "scroll", dy: 600 }],
+  ["nice scroll koro", { action: "scroll", dy: 600 }],
+  ["niche jao", { action: "scroll", dy: 600 }],
+  ["niche jan", { action: "scroll", dy: 600 }],
+  ["niche namo", { action: "scroll", dy: 600 }],
+  ["niche namun", { action: "scroll", dy: 600 }],
+  ["scroll niche", { action: "scroll", dy: 600 }],
+  ["scroll niche koro", { action: "scroll", dy: 600 }],
+  ["ektu niche jao", { action: "scroll", dy: 200 }],
+  ["ektu niche scroll koro", { action: "scroll", dy: 200 }],
+  ["aro niche jao", { action: "scroll", dy: 600 }],
+  ["aro niche scroll koro", { action: "scroll", dy: 600 }],
+  // Scroll up
+  ["উপরে স্ক্রল করো", { action: "scroll", dy: -600 }],
+  ["উপরে স্ক্রল করুন", { action: "scroll", dy: -600 }],
+  ["উপরে যাও", { action: "scroll", dy: -600 }],
+  ["উপরে যান", { action: "scroll", dy: -600 }],
+  ["উপরে ওঠো", { action: "scroll", dy: -600 }],
+  ["উপরে উঠুন", { action: "scroll", dy: -600 }],
+  ["একটু উপরে যাও", { action: "scroll", dy: -200 }],
+  ["একটু উপরে স্ক্রল করো", { action: "scroll", dy: -200 }],
+  ["আরো উপরে যাও", { action: "scroll", dy: -600 }],
+  ["আরো উপরে স্ক্রল করো", { action: "scroll", dy: -600 }],
+  ["upore scroll koro", { action: "scroll", dy: -600 }],
+  ["upore scroll korun", { action: "scroll", dy: -600 }],
+  ["upore jao", { action: "scroll", dy: -600 }],
+  ["upore jan", { action: "scroll", dy: -600 }],
+  ["upore otho", { action: "scroll", dy: -600 }],
+  ["upore utho", { action: "scroll", dy: -600 }],
+  ["upore uthun", { action: "scroll", dy: -600 }],
+  ["scroll upore", { action: "scroll", dy: -600 }],
+  ["scroll upore koro", { action: "scroll", dy: -600 }],
+  ["ektu upore jao", { action: "scroll", dy: -200 }],
+  ["ektu upore scroll koro", { action: "scroll", dy: -200 }],
+  ["aro upore jao", { action: "scroll", dy: -600 }],
+  ["aro upore scroll koro", { action: "scroll", dy: -600 }],
+  // Tabs & browser
+  ["নতুন ট্যাব খোলো", { action: "press", text: "primary+t" }],
+  ["নতুন ট্যাব খুলুন", { action: "press", text: "primary+t" }],
+  ["নতুন ট্যাব ওপেন করো", { action: "press", text: "primary+t" }],
+  ["নতুন ট্যাব", { action: "press", text: "primary+t" }],
+  ["notun tab kholo", { action: "press", text: "primary+t" }],
+  ["notun tab khulun", { action: "press", text: "primary+t" }],
+  ["notun tab open koro", { action: "press", text: "primary+t" }],
+  ["new tab kholo", { action: "press", text: "primary+t" }],
+  ["new tab khulun", { action: "press", text: "primary+t" }],
+  ["new tab open koro", { action: "press", text: "primary+t" }],
+  ["ট্যাব বন্ধ করো", { action: "press", text: "primary+w" }],
+  ["ট্যাব বন্ধ করুন", { action: "press", text: "primary+w" }],
+  ["ট্যাব ক্লোজ করো", { action: "press", text: "primary+w" }],
+  ["tab bondho koro", { action: "press", text: "primary+w" }],
+  ["tab close koro", { action: "press", text: "primary+w" }],
+  ["পরের ট্যাব", { action: "press", text: "ctrl+tab" }],
+  ["পরের ট্যাবে যাও", { action: "press", text: "ctrl+tab" }],
+  ["porer tab", { action: "press", text: "ctrl+tab" }],
+  ["porer tabe jao", { action: "press", text: "ctrl+tab" }],
+  ["next tab jao", { action: "press", text: "ctrl+tab" }],
+  ["আগের ট্যাব", { action: "press", text: "ctrl+shift+tab" }],
+  ["আগের ট্যাবে যাও", { action: "press", text: "ctrl+shift+tab" }],
+  ["ager tab", { action: "press", text: "ctrl+shift+tab" }],
+  ["ager tabe jao", { action: "press", text: "ctrl+shift+tab" }],
+  ["রিফ্রেশ করো", { action: "press", text: "primary+r" }],
+  ["রিলোড করো", { action: "press", text: "primary+r" }],
+  ["পেজ রিফ্রেশ করো", { action: "press", text: "primary+r" }],
+  ["refresh koro", { action: "press", text: "primary+r" }],
+  ["reload koro", { action: "press", text: "primary+r" }],
+  ["page refresh koro", { action: "press", text: "primary+r" }],
+  ["অ্যাড্রেস বার", { action: "press", text: "primary+l" }],
+  ["address bar jao", { action: "press", text: "primary+l" }],
+  ["জুম ইন করো", { action: "press", text: "primary+=" }],
+  ["zoom in koro", { action: "press", text: "primary+=" }],
+  ["জুম আউট করো", { action: "press", text: "primary+-" }],
+  ["zoom out koro", { action: "press", text: "primary+-" }],
+  ["জুম রিসেট করো", { action: "press", text: "primary+0" }],
+  ["zoom reset koro", { action: "press", text: "primary+0" }],
+  // Editing & pointer
+  ["সব সিলেক্ট করো", { action: "press", text: "primary+a" }],
+  ["shob select koro", { action: "press", text: "primary+a" }],
+  ["sob select koro", { action: "press", text: "primary+a" }],
+  ["কপি করো", { action: "press", text: "primary+c" }],
+  ["copy koro", { action: "press", text: "primary+c" }],
+  ["পেস্ট করো", { action: "press", text: "primary+v" }],
+  ["paste koro", { action: "press", text: "primary+v" }],
+  ["কাট করো", { action: "press", text: "primary+x" }],
+  ["cut koro", { action: "press", text: "primary+x" }],
+  ["আনডু করো", { action: "press", text: "primary+z" }],
+  ["undo koro", { action: "press", text: "primary+z" }],
+  ["সেভ করো", { action: "press", text: "primary+s" }],
+  ["save koro", { action: "press", text: "primary+s" }],
+  ["ক্লিক করো", { action: "click" }],
+  ["click koro", { action: "click" }],
+  ["ডাবল ক্লিক করো", { action: "double_click" }],
+  ["double click koro", { action: "double_click" }],
+  ["রাইট ক্লিক করো", { action: "right_click" }],
+  ["right click koro", { action: "right_click" }],
+  [
+    "স্ক্রিনশট নাও",
+    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
+  ],
+  [
+    "স্ক্রিনশট তোলো",
+    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
+  ],
+  [
+    "screenshot nao",
+    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
+  ],
+  [
+    "screenshot tolo",
+    { action: "copy_region", x: 0, y: 0, w: 1000, h: 1000 },
+  ],
+]);
+
+function bengaliCommand(input, language = "auto", platform = process.platform, resolveApp) {
+  if (!bengaliCommands(language)) return;
+  const key = normalize(input);
+  if (!key) return;
+
+  if (
+    ["পিছনে যাও", "পেছনে যাও", "pichone jao", "pechone jao", "back jao"].includes(
+      key,
+    )
+  )
+    return {
+      action: "press",
+      text: platform === "darwin" ? "primary+[" : "alt+left",
+    };
+  if (["সামনে যাও", "samne jao", "forward jao"].includes(key))
+    return {
+      action: "press",
+      text: platform === "darwin" ? "primary+]" : "alt+right",
+    };
+
+  const direct = bengaliDirectCommands.get(key);
+  if (direct) return { ...direct };
+
+  // Dynamic open app/folder patterns in Bangla and Banglish:
+  // "ক্রোম খোলো", "chrome kholo", "নোটপ্যাড ওপেন করো", "open koro spotify"
+  const openSuffix =
+    /^(.+?)\s+(?:খোলো|খুলুন|ওপেন করো|ওপেন করুন|চালু করো|চালু করুন|kholo|khulun|open koro|open korun|chalu koro)$/u.exec(
+      key,
+    );
+  const openPrefix =
+    /^(?:খোলো|খুলুন|ওপেন করো|open koro|kholo)\s+(.+)$/u.exec(key);
+  const rawTarget = (openSuffix?.[1] || openPrefix?.[1] || "")
+    .replace(/\s+(?:অ্যাপ|ফোল্ডার|app|folder)$/u, "")
+    .trim();
+  if (rawTarget) {
+    const mapped = Object.hasOwn(bengaliAppAliases, rawTarget)
+      ? bengaliAppAliases[rawTarget]
+      : rawTarget;
+    const resolved = resolveApp ? resolveApp(mapped) : mapped;
+    if (resolved) return { action: "open", text: resolved };
+  }
+}
+
 module.exports = {
   languageCatalog,
   languageInstructions,
@@ -171,4 +391,6 @@ module.exports = {
   withoutTrailingPunctuation,
   spokenStop,
   quickCommand,
+  bengaliCommands,
+  bengaliCommand,
 };

@@ -104,6 +104,34 @@ function quartz() {
           emit(e);
         }
     },
+    async drag(from, to, { steps = 16, stepMs = 12, check } = {}) {
+      const { setTimeout: sleep } = require("node:timers/promises");
+      emit(mouse(null, 5, from, 0));
+      await sleep(stepMs);
+      let down = false;
+      try {
+        if (check) await check();
+        emit(mouse(null, 1, from, 0));
+        down = true;
+        for (let i = 1; i <= steps; i++) {
+          if (check) await check();
+          const p = {
+            x: Math.round(from.x + ((to.x - from.x) * i) / steps),
+            y: Math.round(from.y + ((to.y - from.y) * i) / steps),
+          };
+          emit(mouse(null, 6, p, 0));
+          await sleep(stepMs);
+        }
+        emit(mouse(null, 2, to, 0));
+        down = false;
+      } finally {
+        if (down) {
+          try {
+            emit(mouse(null, 2, to, 0));
+          } catch {}
+        }
+      }
+    },
     scroll: (dy) => emit(wheel(null, 0, 1, -dy)),
     key(code, down, mask) {
       const e = keyboard(null, code, down);
@@ -450,6 +478,65 @@ function windows() {
       }
       const size = events.length / 40;
       if (send(size, events, 40) !== size) throw Error(blocked);
+    },
+    async drag(from, to, { steps = 16, stepMs = 12, check } = {}) {
+      const { setTimeout: sleep } = require("node:timers/promises");
+      const [left, top, width, height] = [76, 77, 78, 79].map((index) =>
+        metric(index),
+      );
+      if (width <= 0 || height <= 0)
+        throw Error("Display changed. Ask again.");
+      const encode = (value, origin, extent) =>
+        Math.min(65535, Math.max(0, Math.ceil(((value - origin) * 65536) / extent)));
+      const sendMouse = (dx, dy, flags) => {
+        const b = Buffer.alloc(40);
+        b.writeUInt32LE(0, 0); // INPUT_MOUSE
+        b.writeInt32LE(dx, 8);
+        b.writeInt32LE(dy, 12);
+        b.writeUInt32LE(flags, 20);
+        if (send(1, b, 40) !== 1) throw Error(blocked);
+      };
+      mayUse(active(), windowAt(from));
+      if (!move(from.x, from.y)) throw Error(blocked);
+      sendMouse(
+        encode(from.x, left, width),
+        encode(from.y, top, height),
+        0xc001, // MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK
+      );
+      await sleep(stepMs);
+      let down = false;
+      try {
+        if (check) await check();
+        mayUse(active(), windowAt(from));
+        sendMouse(0, 0, 0x0002); // MOUSEEVENTF_LEFTDOWN
+        down = true;
+        await sleep(stepMs);
+        for (let i = 1; i <= steps; i++) {
+          if (check) await check();
+          const x = Math.round(from.x + ((to.x - from.x) * i) / steps);
+          const y = Math.round(from.y + ((to.y - from.y) * i) / steps);
+          move(x, y);
+          sendMouse(
+            encode(x, left, width),
+            encode(y, top, height),
+            0xc001,
+          );
+          await sleep(stepMs);
+        }
+        mayUse(active(), windowAt(to));
+        sendMouse(
+          encode(to.x, left, width),
+          encode(to.y, top, height),
+          0xc005, // MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | MOUSEEVENTF_LEFTUP
+        );
+        down = false;
+      } finally {
+        if (down) {
+          try {
+            sendMouse(0, 0, 0x0004); // MOUSEEVENTF_LEFTUP
+          } catch {}
+        }
+      }
     },
     scroll(dy) {
       mayUse(active(), windowAt(this.cursorPixels()));

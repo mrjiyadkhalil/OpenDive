@@ -194,6 +194,7 @@ class Speech {
         pending.settled = true;
         if (this.pending === pending) {
           this.heard(pending.text);
+          if (pending.text) this.onPartial?.(pending.text);
           this.decide();
         }
         const clip = this.late.find((late) => late.pending === pending);

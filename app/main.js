@@ -175,6 +175,23 @@ const {
 } = require("./input-guard");
 const { idleSince } = require("./idle");
 const { x11Idle } = require("./x11-idle");
+const { AutoResume } = require("./auto-resume");
+const { WakeWordGate } = require("./wake-word");
+const {
+  ActionHistory,
+  RoutineStore,
+  parseRoutineCommand,
+} = require("./routines");
+const {
+  clipboardCommand,
+  buildClipboardPrompt,
+} = require("./clipboard-assistant");
+const {
+  isFallbackError,
+  configuredBackupProviders,
+  pickFallbackProvider,
+} = require("./fallback");
+const { systemCommand, executeSystemCommand } = require("./windows-system");
 const { language, translate } = require("./i18n");
 // By default, each address of a server gets a quarter of a second to answer. On
 // a slow or busy line none of them makes it, and every download and request
@@ -257,6 +274,8 @@ let bar,
   escapeTimer,
   idleTimer,
   clearMarks,
+  snapTimer,
+  snapping = false,
   stopActiveWatch;
 // A custom port means someone runs their own speech server.
 let whisper = null;
@@ -351,8 +370,11 @@ function problem(message) {
     if (!answered || answered.why === "stop") return;
     return end("notice", unanswered(answered.why, answered.effect, tr));
   }
-  if (original === "Paused · You took control")
-    return end("paused", tr("Paused. You took over."));
+  if (original === "Paused · You took control") {
+    end("paused", tr("Paused · You took control"));
+    scheduleAutoResume();
+    return;
+  }
   if (original === needsFocus && multiple())
     return end(
       "notice",
@@ -607,6 +629,7 @@ const guard = new Guard({
   read: () => media("frame"),
   front: frontApp,
   approve: async (proposal) => {
+    autoResume.cancel();
     let pressed = 0,
       clicked = false,
       touched = false;
@@ -885,6 +908,7 @@ function change(name, value) {
       "speed",
       "localVoice",
       "voice",
+      "micDeviceId",
       "shareControls",
       "oneWindow",
     ].includes(name)
@@ -912,6 +936,14 @@ function settings() {
     updatesItself: updates.installs(),
     updateProgress,
     provider: connection,
+    autoFallback: !!config.autoFallback,
+    fallbackProvider: config.fallbackProvider || "",
+    backupProviders: configuredBackupProviders(
+      config,
+      safeStorage,
+      providerEnv,
+      connection,
+    ),
     configured: configured(),
     model: modelSettings(config, providerEnv)[connection] || chosen,
     models: modelSettings(config, providerEnv),
@@ -942,6 +974,10 @@ function settings() {
     startAtLoginError: loginStatus.error,
     startedAtLogin,
     voice: config.voice !== false,
+    micDeviceId: config.micDeviceId || "",
+    micDeviceLabel: config.micDeviceLabel || "",
+    wakeWord: !!config.wakeWord,
+    autoResume: config.autoResume !== false,
     autoListen: listensOnOpen(config, {
       voiceHere: !!whisper,
       direct: hearsDirectly(),
@@ -1006,6 +1042,37 @@ handle("openLink", (address) => {
   return shell.openExternal(url.href);
 });
 handle("openSetup", (step) => setup.open(step));
+handle("routines", async (action, payload = {}) => {
+  const store = routines();
+  if (action === "list")
+    return { routines: store.list(), history: actionHistory.list(15) };
+  if (action === "save") {
+    store.save(payload.name, payload.steps);
+    return { routines: store.list(), history: actionHistory.list(15) };
+  }
+  if (action === "saveFromHistory") {
+    const steps = actionHistory.recentSteps(payload.count || 5);
+    if (!steps.length)
+      throw Error("No recent actions to save as a routine yet.");
+    store.save(payload.name, steps);
+    return { routines: store.list(), history: actionHistory.list(15) };
+  }
+  if (action === "delete") {
+    store.remove(payload.name);
+    return { routines: store.list(), history: actionHistory.list(15) };
+  }
+  if (action === "clearHistory") {
+    actionHistory.clear();
+    return { routines: store.list(), history: [] };
+  }
+  if (action === "run") {
+    const entry = store.get(payload.name);
+    if (!entry) throw Error("Routine not found.");
+    setTimeout(() => run("run routine " + entry.name), 50);
+    return { ok: true };
+  }
+  throw Error("Unknown routine action.");
+});
 // Setup reports where it is. Once somebody reaches the practice, Opensky is
 // ready to use, so closing the window there doesn't start it over next time.
 const onboard = (next) => ({
@@ -1415,6 +1482,12 @@ function presenceState() {
     updates: !waylandOnly,
     updateReady: !!updates.ready,
     settings: !waylandOnly,
+    quickMic: !waylandOnly && config.voice !== false,
+    quickScreen:
+      !waylandOnly &&
+      manyScreens &&
+      !windowOnly.active &&
+      workScreen.options().length > 2,
     text: tr("Ready"),
   };
   if (waylandOnly) return state;
@@ -1448,10 +1521,12 @@ function choose(id) {
   if (id === "show") return open();
   // Settings has boxes to type in, such as for a key. While Opensky listens,
   // the bar would give the keyboard back to another app at the first sound.
-  if (id === "settings" && voice) stop();
+  if (["settings", "microphone", "monitor"].includes(id) && voice) stop();
   show({ listen: false });
   if (id === "listen") ui("listen");
   if (id === "settings") ui("open", "main");
+  if (id === "microphone") ui("open", "microphone");
+  if (id === "monitor") ui("open", "monitor");
 }
 // Opening the bar starts listening. Coming back to one that was only out of
 // the way, or opening it for something else, doesn't.
@@ -1672,12 +1747,14 @@ async function hyprlandReleased(version, signal) {
 function barFocused() {
   // Hyprland did this while the bar came back, and it's being undone.
   if (visibility?.handoff?.expected) return;
+  autoResume.cancel();
   barFocusVersion++;
   // Refocusing during work must pause it. Remember the click for the
   // *next* spoken request only, if the person hasn't started typing.
   if (voice) holding = busy && !hearing ? "interrupted" : "clicked";
 }
 function barTyped({ type }) {
+  if (type === "keyDown") autoResume.cancel();
   if (driver.hypr && voiceHandoff && type === "keyDown") barFocusVersion++;
   if (
     type === "keyDown" &&
@@ -1911,6 +1988,7 @@ async function followedStep(action, { hand, atApp }) {
   return false;
 }
 function cancel({ keepWarm = true } = {}) {
+  autoResume.cancel();
   clearThinkingBar();
   browser.cancel();
   // Words can interrupt before we know the whole command.
@@ -1923,6 +2001,10 @@ function cancel({ keepWarm = true } = {}) {
   if (!numbers.active) clearOverlay();
 }
 function stop(message = "") {
+  autoResume.cancel();
+  wakeGate.reset();
+  lastPrompt = "";
+  fallbackAttempted.clear();
   const blocked = message && guard.blocked && guard.reason;
   windowOnly.clear();
   candidate = undefined;
@@ -2063,6 +2145,46 @@ async function pointerRests(check) {
     await delay(40);
   }
 }
+const wakeGate = new WakeWordGate({ windowMs: 10000 });
+const autoResume = new AutoResume({ idleMs: 3500, pollMs: 200 });
+const actionHistory = new ActionHistory(30);
+let routineStore;
+function routines() {
+  routineStore ??= new RoutineStore(app.getPath("userData"));
+  return routineStore;
+}
+function scheduleAutoResume() {
+  if (
+    waylandOnly ||
+    lesson ||
+    reviewing() ||
+    !request ||
+    config.autoResume === false
+  )
+    return;
+  autoResume.schedule({
+    idleMs: 3500,
+    readCursor: () => cursor(),
+    readActivity: () => ({
+      typing: !!driver.typing?.(),
+      pressing: !!driver.pressing?.(),
+      clicks: driver.clicks?.(),
+      strokes: driver.strokes?.(),
+    }),
+    canResume: () =>
+      !busy &&
+      !reviewing() &&
+      !lesson &&
+      !!request &&
+      !!bar &&
+      !bar.isDestroyed() &&
+      !bar.isFocused(),
+    onResume: () => {
+      if (busy || reviewing() || lesson || !request) return;
+      carryOnRequest("carry");
+    },
+  });
+}
 let monitor, voiceStrokes;
 // A whole keystroke can fit between two timer ticks. Only compare counts
 // while the model is working, never across our own keys or an approval.
@@ -2075,18 +2197,29 @@ function disarm() {
   hearing = false;
 }
 function arm() {
+  autoResume.cancel();
   handBack();
   disarm();
   if (voice && ownPointer) {
     countInput();
     voiceStrokes = driver.strokes?.();
   }
+  // Watch mouse movement as well as keyboard so touching either auto-pauses.
+  let armMouse = null;
+  if (ownPointer) {
+    armMouse = watchMovement(config.pointerMode);
+    try {
+      armMouse(screen.getCursorScreenPoint());
+    } catch {
+      armMouse = null;
+    }
+  }
   let reading = false;
   const id = (monitor = setInterval(
     async () => {
       if (reading) return;
       reading = true;
-      let typing, failed;
+      let typing, mouseTouched, failed;
       try {
         if (voiceHandoff) failed = !(await voiceHandoff);
         if (id !== monitor) return;
@@ -2102,6 +2235,9 @@ function arm() {
         }
         if (bar.isDestroyed()) return disarm();
         typing = driver.typing() || typedDuringVoice();
+        mouseTouched =
+          !!driver.pressing?.() ||
+          (ownPointer && !!armMouse && armMouse(screen.getCursorScreenPoint()));
         if (typing && ownPointer && !bar.isFocused()) {
           // Keep following the request, but reserve the keyboard for the
           // person until the turn ends, including gaps between keystrokes.
@@ -2124,7 +2260,7 @@ function arm() {
       }
       if (id !== monitor) return;
       if (bar.isDestroyed()) return disarm();
-      if (failed || typing || bar.isFocused()) {
+      if (failed || typing || mouseTouched || bar.isFocused()) {
         // A local lookup can still be waiting before a client exists.
         if (live) live.interrupt();
         else cancel();
@@ -2137,7 +2273,10 @@ function arm() {
             ),
             "notice",
           );
-        else finish(tr("Paused. You took over."), "paused");
+        else {
+          finish(tr("Paused · You took control"), "paused");
+          if (!bar.isFocused()) scheduleAutoResume();
+        }
       }
     },
     driver.hypr ? 140 : 45,
@@ -2393,6 +2532,7 @@ function doing({ action, text }) {
       click: "Clicking",
       double_click: "Clicking",
       right_click: "Clicking",
+      drag: "Dragging",
       type: "Typing",
       press: "Pressing keys",
       scroll: "Scrolling",
@@ -2594,7 +2734,10 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     (!!resolveStep ||
       steps.some(
         ({ action }) =>
-          action.includes("click") || action === "move" || action === "scroll",
+          action.includes("click") ||
+          action === "move" ||
+          action === "scroll" ||
+          action === "drag",
       ));
   let inputDisplay = usePixels && shared();
   const area = () =>
@@ -2699,7 +2842,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     const a = s.action;
     if (token !== epoch) throw Error("Cancelled");
-    const pointerInput = a.includes("click") || a === "scroll";
+    const pointerInput = a.includes("click") || a === "scroll" || a === "drag";
     physical = pointerInput || ["press", "type", "move", "open"].includes(a);
     if (voice && ownPointer && driver.typing()) guard.concurrent = true;
     // Without a place, it means where the person is pointing.
@@ -2949,6 +3092,44 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       if (windowOnly.active) await check();
       continue;
     }
+    if (a === "drag") {
+      if (mac && !trusted()) throw Error(needsAccess);
+      if (typeof driver.drag !== "function")
+        throw Error("Drag and drop is not supported on this desktop.");
+      const p1 = gridPoint(bounds, { x: s.x, y: s.y });
+      const p2 = gridPoint(bounds, { x: s.x2, y: s.y2 });
+      if (split) {
+        checkPoint(p1);
+        checkPoint(p2);
+      }
+      await shown;
+      await check();
+      if (
+        visibility.park(windows ? screen.screenToDipPoint(p1) : p1) ||
+        visibility.park(windows ? screen.screenToDipPoint(p2) : p2)
+      )
+        await delay(35);
+      await pointer.free(check);
+      starts({ clicks: 1 });
+      await driver.drag(pointer.toScreen(p1), pointer.toScreen(p2), {
+        steps: config.slow ? 28 : 16,
+        stepMs: config.slow ? 20 : 12,
+        check: async () => {
+          checkCapture?.();
+          checkDisplay();
+          if (token !== epoch) throw Error("Cancelled");
+        },
+      });
+      hand.at = performance.now();
+      driver.clicks?.();
+      last = p2;
+      arrived = true;
+      returned = null;
+      if (!localOnly) await delay(config.slow ? 250 : 80);
+      await verify();
+      if (guard.unverified) break;
+      continue;
+    }
     if (mac && !trusted()) throw Error(needsAccess);
     if (ownPointer && (a === "move" || pointerInput)) {
       // Without a place, it means where the person is pointing.
@@ -3171,18 +3352,31 @@ function configured() {
 // Whether the private AI needs long for a picture on this computer. It stays
 // true when the connection closes and opens again.
 const privatePace = { slow: false };
-function connect() {
+let lastPrompt = "";
+let fallbackAttempted = new Set();
+async function askWithFallback(input) {
+  lastPrompt = input;
+  fallbackAttempted = new Set();
+  const client = connect();
+  const requestEpoch = epoch;
+  await client.ask(input).catch((e) => {
+    if (requestEpoch === epoch) client.fail(e.message);
+  });
+}
+function connect(overrideMode) {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
-  if (!configured())
+  if (!configured() && !overrideMode)
     throw Error(
       tr(
         "Choose a connection in Settings and save before sharing your screen.",
       ),
     );
   clearTimeout(idleTimer);
-  if (live) return live;
-  const mode = provider();
-  const key = apiKey();
+  if (live && !overrideMode) return live;
+  const mode = overrideMode || provider();
+  const key = overrideMode
+    ? readKey(mode, config, safeStorage, providerEnv)
+    : apiKey();
   if (slots[mode] && mode !== "custom" && !key)
     throw Error("Check your " + serviceName(mode) + " API key.");
   const Client = {
@@ -3288,6 +3482,18 @@ function connect() {
     cancel,
     working: () => busy,
     shortcuts,
+    wakeCheck: (text) => {
+      const result = wakeGate.evaluate(text, {
+        enabled: !!config.wakeWord,
+        isStop: spokenStop,
+      });
+      if (result.action === "wake") {
+        setTimeout(() => {
+          if (voice && !busy) ui("partial", tr("Hey OpenDive · Listening…"));
+        }, 30);
+      }
+      return result;
+    },
     // Only current, final local transcripts reach this hook. Consume Stop
     // before remembering a request, running a workflow or taking a picture.
     workflow: (text) => {
@@ -3310,6 +3516,14 @@ function connect() {
       }
       rememberRequest(text);
       acted = false;
+      actionHistory.record({ command: text, source: "voice" });
+      const routineCmd = parseRoutineCommand(text, routines());
+      if (routineCmd) return handleRoutineCommand(routineCmd, true);
+      const sysCmd = systemCommand(text);
+      if (sysCmd)
+        return executeSystemCommand(sysCmd, { driver }).then((msg) => tr(msg));
+      const clipCmd = clipboardCommand(text);
+      if (clipCmd) return handleClipboardCommand(clipCmd);
       if (!isWorkflow(text)) return undefined;
       return inPlace(() => runWorkflow(text, true));
     },
@@ -3388,7 +3602,41 @@ function connect() {
       clearThinkingBar();
       return hide ?? showStop();
     },
-    error: stop,
+    error: (message) => {
+      const original = originals.get(message) || message;
+      const replayText = lastPrompt || request?.text;
+      if (!waylandOnly && replayText && isFallbackError(original)) {
+        const backup = pickFallbackProvider({
+          config,
+          storage: safeStorage,
+          env: providerEnv,
+          currentProvider: mode,
+          attempted: fallbackAttempted,
+        });
+        if (backup) {
+          fallbackAttempted.add(mode);
+          fallbackAttempted.add(backup);
+          live?.close();
+          live = null;
+          status(
+            tr("Primary busy · Switching to {service}…", {
+              service: tr(serviceName(backup)),
+            }),
+          );
+          try {
+            const backupClient = connect(backup);
+            const retryEpoch = epoch;
+            backupClient.ask(replayText).catch((err) => {
+              if (retryEpoch === epoch) backupClient.fail(err.message);
+            });
+            return;
+          } catch {
+            // Fall through to standard error handling if backup cannot start.
+          }
+        }
+      }
+      stop(message);
+    },
     status: (text) => {
       if (text === "Listening…") {
         // New speech interrupts the previous task before it can finish and
@@ -3657,6 +3905,46 @@ function runWorkflow(input, voice, failed) {
 // to model requests, numbered controls or the normal desktop driver.
 async function waylandCommand(event, input) {
   if (!bar?.isFocused() || event.sender !== bar.webContents) return;
+  const sysCmd = command === undefined ? systemCommand(input) : null;
+  if (sysCmd) {
+    if (live) live.interrupt();
+    else cancel();
+    const token = epoch;
+    busy = true;
+    ui("busy", true);
+    try {
+      const result = await executeSystemCommand(sysCmd, { driver });
+      if (token === epoch) finish(tr(result), "done");
+    } catch (e) {
+      if (token === epoch) stop(e.message);
+    }
+    return;
+  }
+  const clipCmd = command === undefined ? clipboardCommand(input) : null;
+  if (clipCmd) {
+    const clipText = clipboard.readText().trim();
+    if (!clipText) return end("note", tr("Your clipboard is empty."));
+    if (!configured()) {
+      ui("draft", input);
+      setup.open("ai");
+      return;
+    }
+    if (live) live.interrupt();
+    else cancel();
+    watchEscape();
+    clearTimeout(idleTimer);
+    const token = epoch;
+    busy = true;
+    ui("busy", true);
+    status(tr("Reading clipboard…"));
+    try {
+      const prompt = buildClipboardPrompt(clipCmd, clipText);
+      await askWithFallback(prompt);
+    } catch (e) {
+      if (token === epoch) stop(e.message);
+    }
+    return;
+  }
   const step = shortcuts.match(input, config.language);
   if (!["scroll", "copy_region", "open", "label"].includes(step?.action))
     return end("note", tr(localOnlyMessage));
@@ -3953,41 +4241,8 @@ ipcMain.on("command", (event, input, editor) => {
 // Buttons in the bar only name a step. They never carry a request or approve.
 let confirmUpdate;
 let updateSequence = 0;
-ipcMain.on("next", (event, act, updateRequest) => {
-  if (event.sender !== bar?.webContents || typeof act !== "string") return;
-  if (act === "update" || act === "dismiss") {
-    if (updateRequest !== updateSequence) return;
-    const answer = confirmUpdate;
-    confirmUpdate = null;
-    return answer?.(act === "update");
-  }
-  if (waylandOnly) return;
-  if (act === "asks:seen") return write({ ...config, asksLess: true });
-  if (act === "daily:on") {
-    // The message is on screen, so checks can start. Seeing an old one must
-    // not undo a choice made in Settings since.
-    if (typeof config.automaticUpdates !== "boolean")
-      change("automaticUpdates", true);
-    return;
-  }
-  if (act === "daily:off") return void change("automaticUpdates", false);
-  if (act === "update:later") return updates.later();
-  if (act === "update:page") return updates.page();
-  if (act === "update:restart") return updates.restart();
-  if (act === "practice" || act === "practice:last") {
-    if (
-      event.senderFrame === bar.webContents.mainFrame &&
-      bar.isFocused() &&
-      !busy &&
-      !voice &&
-      !reviewing()
-    )
-      setup.focusCoach(act === "practice:last");
-    return;
-  }
-  if (act.startsWith("setup:")) return setup.open(act.slice(6));
-  if (act === "listen") return ui("listen");
-  if (act !== "retry" && act !== "carry") return;
+function carryOnRequest(act = "carry") {
+  autoResume.cancel();
   // A stale retry for a local lesson must not reopen the microphone.
   if (lesson || request === null) return;
   // A live conversation has no words to repeat.
@@ -4021,8 +4276,146 @@ ipcMain.on("next", (event, act, updateRequest) => {
           text,
     number,
   );
+}
+ipcMain.on("next", (event, act, updateRequest) => {
+  if (event.sender !== bar?.webContents || typeof act !== "string") return;
+  autoResume.cancel();
+  if (act === "update" || act === "dismiss") {
+    if (updateRequest !== updateSequence) return;
+    const answer = confirmUpdate;
+    confirmUpdate = null;
+    return answer?.(act === "update");
+  }
+  if (waylandOnly) return;
+  if (act === "asks:seen") return write({ ...config, asksLess: true });
+  if (act === "daily:on") {
+    // The message is on screen, so checks can start. Seeing an old one must
+    // not undo a choice made in Settings since.
+    if (typeof config.automaticUpdates !== "boolean")
+      change("automaticUpdates", true);
+    return;
+  }
+  if (act === "daily:off") return void change("automaticUpdates", false);
+  if (act === "update:later") return updates.later();
+  if (act === "update:page") return updates.page();
+  if (act === "update:restart") return updates.restart();
+  if (act === "practice" || act === "practice:last") {
+    if (
+      event.senderFrame === bar.webContents.mainFrame &&
+      bar.isFocused() &&
+      !busy &&
+      !voice &&
+      !reviewing()
+    )
+      setup.focusCoach(act === "practice:last");
+    return;
+  }
+  if (act.startsWith("setup:")) return setup.open(act.slice(6));
+  if (act === "listen") return ui("listen");
+  if (act !== "retry" && act !== "carry") return;
+  return carryOnRequest(act);
 });
+async function handleClipboardCommand(cmd) {
+  const clipText = clipboard.readText().trim();
+  if (!clipText) return tr("Your clipboard is empty.");
+  if (!configured())
+    return tr("Choose a connection in Settings to use the clipboard assistant.");
+  const prompt = buildClipboardPrompt(cmd, clipText);
+  await askWithFallback(prompt);
+  return undefined;
+}
+async function handleRoutineCommand(cmd, fromVoice = false) {
+  const store = routines();
+  if (cmd.op === "list") {
+    const list = store.list();
+    if (!list.length) return tr("No saved routines yet.");
+    return list
+      .map((r) => `**${r.name}** — ${r.steps.join(" → ")}`)
+      .join("\n");
+  }
+  if (cmd.op === "history") {
+    const items = actionHistory.list(12);
+    if (!items.length) return tr("No recent actions yet.");
+    return items.map((item, i) => `${i + 1}. ${item.command}`).join("\n");
+  }
+  if (cmd.op === "clear_history") {
+    actionHistory.clear();
+    return tr("Action history cleared.");
+  }
+  if (cmd.op === "save") {
+    if (fromVoice)
+      return tr("Type routine edits in the bar or save them in Settings.");
+    const saved = store.save(cmd.name, cmd.steps);
+    return tr("Saved routine “{name}” ({count} steps).", {
+      name: saved.name,
+      count: saved.steps.length,
+    });
+  }
+  if (cmd.op === "save_from_history") {
+    const steps = actionHistory.recentSteps(cmd.count || 5);
+    if (!steps.length) return tr("No recent actions to save as a routine yet.");
+    const saved = store.save(cmd.name, steps);
+    return tr("Saved routine “{name}” ({count} steps).", {
+      name: saved.name,
+      count: saved.steps.length,
+    });
+  }
+  if (cmd.op === "delete") {
+    if (fromVoice)
+      return tr("Type routine edits in the bar or remove them in Settings.");
+    const removed = store.remove(cmd.name);
+    return tr("Deleted routine “{name}”.", { name: removed });
+  }
+  if (cmd.op === "run") {
+    const entry = store.get(cmd.name);
+    if (!entry) return tr("Routine “{name}” not found.", { name: cmd.name });
+    const token = epoch;
+    let completed = 0;
+    for (const stepText of entry.steps) {
+      if (token !== epoch) throw Error("Cancelled");
+      status(
+        tr("{name} ({step}/{total})", {
+          name: entry.name,
+          step: completed + 1,
+          total: entry.steps.length,
+        }),
+      );
+      if (/^wait(?:\s+(\d+))?$/i.test(stepText)) {
+        const ms = Math.min(5000, Number(stepText.split(/\s+/)[1]) || 500);
+        await delay(ms);
+        completed++;
+        continue;
+      }
+      const localStep = shortcuts.match(stepText, config.language);
+      if (localStep) {
+        await act([localStep], true);
+        if (token !== epoch) throw Error("Cancelled");
+        if (localStep.action === "open") await delay(300);
+        completed++;
+        continue;
+      }
+      const stepSys = systemCommand(stepText);
+      if (stepSys) {
+        await executeSystemCommand(stepSys, { driver });
+        if (token !== epoch) throw Error("Cancelled");
+        completed++;
+        continue;
+      }
+      if (configured()) {
+        const client = connect();
+        await client.ask(stepText);
+        if (token !== epoch) throw Error("Cancelled");
+        completed++;
+      }
+    }
+    return tr("Routine “{name}” complete ({count} steps).", {
+      name: entry.name,
+      count: completed,
+    });
+  }
+}
 async function run(input, command) {
+  autoResume.cancel();
   if (desktopCommand(input))
     return end("note", tr("Type computer commands in the bar."));
   if (windowOnly.active && !windowOnly.pin) {
@@ -4032,7 +4425,74 @@ async function run(input, command) {
   if (browserCommand(input))
     return end("note", tr("Type browser commands in the bar."));
   acted = false;
-  if (command === undefined) numbers.clear();
+  if (command === undefined) {
+    numbers.clear();
+    actionHistory.record({ command: input, source: "bar" });
+  }
+  const routineCmd =
+    command === undefined ? parseRoutineCommand(input, routines()) : null;
+  if (routineCmd) {
+    if (live) live.interrupt();
+    else cancel();
+    watchEscape();
+    const token = epoch;
+    busy = true;
+    ui("busy", true);
+    try {
+      if (routineCmd.op === "run") {
+        await release();
+        if (token !== epoch) return;
+      }
+      const message = await handleRoutineCommand(routineCmd, false);
+      if (token === epoch) {
+        const isList = ["list", "history"].includes(routineCmd.op);
+        finish(message, isList ? "reply" : "done");
+      }
+    } catch (e) {
+      if (token === epoch) stop(e.message);
+    }
+    return;
+  }
+  const sysCmd = command === undefined ? systemCommand(input) : null;
+  if (sysCmd) {
+    if (live) live.interrupt();
+    else cancel();
+    const token = epoch;
+    busy = true;
+    ui("busy", true);
+    try {
+      const result = await executeSystemCommand(sysCmd, { driver });
+      if (token === epoch) finish(tr(result), "done");
+    } catch (e) {
+      if (token === epoch) stop(e.message);
+    }
+    return;
+  }
+  const clipCmd = command === undefined ? clipboardCommand(input) : null;
+  if (clipCmd) {
+    const clipText = clipboard.readText().trim();
+    if (!clipText) return end("note", tr("Your clipboard is empty."));
+    if (!configured()) {
+      ui("draft", input);
+      setup.open("ai");
+      return;
+    }
+    if (live) live.interrupt();
+    else cancel();
+    watchEscape();
+    clearTimeout(idleTimer);
+    const token = epoch;
+    busy = true;
+    ui("busy", true);
+    status(tr("Reading clipboard…"));
+    try {
+      const prompt = buildClipboardPrompt(clipCmd, clipText);
+      await askWithFallback(prompt);
+    } catch (e) {
+      if (token === epoch) stop(e.message);
+    }
+    return;
+  }
   const step =
     command === undefined
       ? shortcuts.match(input, config.language)
@@ -4129,13 +4589,7 @@ async function run(input, command) {
         finish(tr("Couldn’t find that on your screen."), "reply");
         return;
       }
-      const client = connect();
-      const request = client.ask(input);
-      // Realtime starts its own epoch synchronously inside ask().
-      const requestEpoch = epoch;
-      await request.catch((e) => {
-        if (requestEpoch === epoch) client.fail(e.message);
-      });
+      await askWithFallback(input);
     }
   } catch (e) {
     if (token === epoch) stop(e.message);
@@ -4168,6 +4622,7 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  autoResume.cancel();
   clearThinkingBar();
   visibility?.cancelFocus?.();
   browser.close();
@@ -4180,6 +4635,7 @@ function cleanup() {
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
   clearTimeout(clearMarks);
+  clearTimeout(snapTimer);
   updates.close();
   driver.close?.();
   closeLabelWorker();
@@ -4266,7 +4722,45 @@ else
         layout.appeared();
       });
     // Dragged to another display, Windows sizes it again.
-    if (windows) bar.on("moved", trimBar);
+    // Smoothly snap/dock the bar magnetically to nearby screen edges.
+    let snapToken = 0;
+    const scheduleMagneticSnap = () => {
+      if (snapping || !bar || bar.isDestroyed()) return;
+      clearTimeout(snapTimer);
+      const token = ++snapToken;
+      snapTimer = setTimeout(async () => {
+        if (token !== snapToken || !bar || bar.isDestroyed()) return;
+        const start = bar.getBounds();
+        const target = layout.snap(screen, start);
+        if (!target.snapped || (target.x === start.x && target.y === start.y)) {
+          if (windows) trimBar();
+          return;
+        }
+        snapping = true;
+        try {
+          const frames = 6;
+          for (let i = 1; i <= frames; i++) {
+            if (token !== snapToken || bar.isDestroyed()) return;
+            const t = 1 - (1 - i / frames) ** 3;
+            bar.setBounds({
+              x: Math.round(start.x + (target.x - start.x) * t),
+              y: Math.round(start.y + (target.y - start.y) * t),
+              width: target.width,
+              height: target.height,
+            });
+            if (i < frames) await delay(16);
+          }
+          if (windows && !bar.isDestroyed()) trimBar();
+        } finally {
+          snapping = false;
+        }
+      }, 90);
+    };
+    bar.on("moved", () => {
+      if (windows) trimBar();
+      scheduleMagneticSnap();
+    });
+    if (!windows) bar.on("move", scheduleMagneticSnap);
     bar.webContents.on("before-input-event", (_, input) => barTyped(input));
     bar.setBounds(layout.place(primary().workArea, null));
     driver.steady?.().catch(() => {});

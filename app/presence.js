@@ -25,6 +25,8 @@ function entries({
   updates,
   updateReady,
   settings,
+  quickMic,
+  quickScreen,
 }) {
   const list = [];
   if (fix) list.push({ ...fix, fix: true });
@@ -41,6 +43,8 @@ function entries({
         : { id: "listen", label: tr("Start listening") },
     );
   list.push({ line: true });
+  if (quickMic) list.push({ id: "microphone", label: tr("Microphone…") });
+  if (quickScreen) list.push({ id: "monitor", label: tr("Monitor…") });
   if (settings)
     list.push({
       id: "settings",
