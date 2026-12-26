@@ -40,8 +40,8 @@ function drawLine(el, x, y, w, h) {
   svg.innerHTML = '<line x2="100%" y2="100%"/>';
   el.append(svg);
 }
-// Opensky's own pointer, the peak of its logo. The tip is the exact place. It
-// glides there from where it last was, and dips as it presses.
+// OpenDive's Cyber Dive Wing pointer. The tip is the exact place. It glides
+// smoothly across the screen from its last position and pulses on tap.
 let peak;
 function movePointer(step, pixel) {
   const { x, y } = overlayPoint(step, pixel);
@@ -49,15 +49,31 @@ function movePointer(step, pixel) {
   if (!peak?.isConnected) {
     peak = document.createElement("div");
     peak.innerHTML =
-      '<svg viewBox="12 20 102 80"><path d="M18 87 65 29q4-5 7 1l37 57-38-24z"/></svg>';
+      '<span class="pointer-ripple"></span>' +
+      '<svg viewBox="10 12 108 104">' +
+      '<defs><linearGradient id="dive-wing" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="var(--color-primary)"/>' +
+      '<stop offset="0.55" stop-color="var(--color-ice)"/>' +
+      '<stop offset="1" stop-color="var(--color-sky)"/>' +
+      "</linearGradient></defs>" +
+      '<path class="wing-outer" d="M64 16 106 88q3 5-3 3L64 70 25 91q-6 2-3-3z"/>' +
+      '<path class="wing-inner" d="M64 34 86 76 64 64 42 76z"/>' +
+      '<circle class="wing-dot" cx="64" cy="96" r="6"/>' +
+      "</svg>";
     peak.className = "pointer";
     document.body.append(peak);
-    // The first time, it comes up from a little below.
+    // The first time, it glides in from a little below.
     peak.style.transform = at + " translate(40px, 60px)";
     void peak.offsetWidth;
   }
-  peak.className = step.slow ? "pointer slow" : "pointer";
+  const speed = step.cursorSpeed || (step.slow ? "slow" : "normal");
+  peak.className = "pointer speed-" + speed + " moving";
   peak.style.transform = at;
+  clearTimeout(peak._moveTimer);
+  peak._moveTimer = setTimeout(
+    () => peak?.classList.remove("moving"),
+    speed === "slow" ? 680 : speed === "fast" ? 160 : 360,
+  );
 }
 function tapPointer() {
   if (!peak) return;

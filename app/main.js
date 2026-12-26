@@ -956,6 +956,7 @@ function settings() {
     languages: languageCatalog(),
     preferences: config.preferences || "",
     slow: !!config.slow,
+    cursorSpeed: config.cursorSpeed || (config.slow ? "slow" : "normal"),
     reviewMode: reviewMode(),
     shareControls: namesShared(),
     // Only these desktops can name their buttons, and not every AI gets them.
@@ -1361,7 +1362,7 @@ handle("permissions", async (action) => {
     shell.openExternal("ms-settings:privacy-microphone");
   if (action === "help" && linux)
     shell.openExternal(
-      "https://github.com/saadkamal/opensky/blob/main/docs/linux.md",
+      "https://github.com/mrjiyadkhalil/OpenDive/blob/main/docs/linux.md",
     );
   return permissionState();
 });
@@ -2440,9 +2441,14 @@ async function showPointer({ x, y }, point, bounds) {
   pointing = true;
   overlay.setContentProtection(true);
   marks.show();
-  const slow = !!config.slow;
-  sendMark({ action: "pointer", x, y, slow }, windows && point, bounds);
-  await delay(slow ? 720 : 220);
+  const cursorSpeed = config.cursorSpeed || (config.slow ? "slow" : "normal");
+  const slow = cursorSpeed === "slow";
+  sendMark(
+    { action: "pointer", x, y, slow, cursorSpeed },
+    windows && point,
+    bounds,
+  );
+  await delay(slow ? 720 : cursorSpeed === "fast" ? 140 : 320);
 }
 function tapPointer() {
   if (pointing) overlay.webContents.send("mark", { action: "tap" });
@@ -3712,7 +3718,7 @@ const links = {
   deepseek: "https://platform.deepseek.com/api_keys",
   trustedrouter: "https://trustedrouter.com/console/api-keys",
   voiceGuide:
-    "https://github.com/saadkamal/opensky/blob/main/docs/local.md#add-voice-with-whisper",
+    "https://github.com/mrjiyadkhalil/OpenDive/blob/main/docs/local.md#add-voice-with-whisper",
 };
 handle("getKey", (id) => {
   if (Object.hasOwn(links, id)) return shell.openExternal(links[id]);

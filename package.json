@@ -4,13 +4,13 @@
   "version": "0.9.17-opendive.1",
   "private": true,
   "description": "OpenDive - Open-source AI desktop agent for Windows, macOS, and Linux",
-  "author": "Saad Kamal and Opensky contributors",
+  "author": "Jiyad Khalil (OpenDive), based on Opensky by Saad Kamal",
   "main": "app/main.js",
   "scripts": {
     "start": "node scripts/start.js",
     "cli": "node bin/opensky-cli.js",
     "test": "node --test",
-    "pack": "npm run servers && electron-builder --dir --config.appId=app.opensky.desktop.dev --config.mac.extendInfo.CFBundleDisplayName=\"Opensky Dev\"",
+    "pack": "npm run servers && electron-builder --dir --config.appId=app.opendive.desktop.dev --config.mac.extendInfo.CFBundleDisplayName=\"OpenDive Dev\"",
     "dist": "npm run servers && electron-builder",
     "servers": "node scripts/whisper.js && node scripts/llama.js && node scripts/windows-helper.js",
     "servers:arm64": "node scripts/whisper.js --arm64 && node scripts/llama.js --arm64",
@@ -26,7 +26,7 @@
     "design": "node scripts/design.js",
     "design:screens": "node scripts/start.js scripts/design-screens.js",
     "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
-    "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='Opensky-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='OpenDive-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
     "test:chatgpt": "node scripts/start.js scripts/check-chatgpt.js",
     "test:gnome": "node scripts/start.js scripts/check-gnome.js",
     "test:gemini": "node scripts/check-gemini.js",
@@ -52,10 +52,7 @@
     "npmRebuild": false,
     "publish": {
       "provider": "generic",
-      "url": "https://github.com/saadkamal/opensky/releases/latest/download/",
-      "publisherName": [
-        "Monstar Lab Pte Ltd"
-      ]
+      "url": "https://github.com/mrjiyadkhalil/OpenDive/releases/latest/download/"
     },
     "mac": {
       "extraResources": [
@@ -88,7 +85,7 @@
         "\\.(pak|bin|dat|car|asar|icns)$"
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Opensky listens while voice control is active."
+        "NSMicrophoneUsageDescription": "OpenDive listens while voice control is active."
       },
       "files": [
         "app/**",
@@ -206,11 +203,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/saadkamal/opensky.git"
+    "url": "git+https://github.com/mrjiyadkhalil/OpenDive.git"
   },
-  "homepage": "https://github.com/saadkamal/opensky",
+  "homepage": "https://github.com/mrjiyadkhalil/OpenDive",
   "bugs": {
-    "url": "https://github.com/saadkamal/opensky/issues"
+    "url": "https://github.com/mrjiyadkhalil/OpenDive/issues"
   },
   "engines": {
     "node": ">=22.13.0"

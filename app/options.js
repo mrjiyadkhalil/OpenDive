@@ -10,6 +10,7 @@ const options = {
   autoListen: flag,
   localVoice: flag,
   slow: flag,
+  cursorSpeed: (value) => ["slow", "normal", "fast"].includes(value),
   shareControls: flag,
   oneWindow: flag,
   automaticUpdates: flag,
@@ -33,6 +34,8 @@ function setOption(config, name, value) {
   if (!Object.hasOwn(options, name) || !options[name](value))
     throw Error("That setting couldn’t be changed.");
   const next = { ...config, [name]: value };
+  if (name === "cursorSpeed") next.slow = value === "slow";
+  if (name === "slow") next.cursorSpeed = value ? "slow" : "normal";
   // This is their own choice now, so an update leaves it alone.
   if (name === "reviewMode") next.asksLess = true;
   return next;

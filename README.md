@@ -1,16 +1,8 @@
-<p align="center">
-  <a href="https://saadkamal.github.io/opensky/"><img src="docs/social.png" width="600" alt="Opensky — Your computer, by voice. Open source. Use your ChatGPT plan, your own key or local AI."></a>
-</p>
+# OpenDive — Open-Source AI Desktop Agent
 
-# The best open-source alternative to OpenAI Skydive
+**OpenDive** is a free, open-source AI desktop agent for Windows, macOS, and Linux (forked from [Opensky](https://github.com/saadkamal/opensky) under the MIT License). Tell it what to do by voice or text — it sees your screen, glides its own **Cyber Dive Wing** cursor across windows, clicks, scrolls, drags, and types while keeping you 100% in control.
 
-**Opensky is a free AI desktop agent for macOS, Windows and Linux.** Tell it what to do by voice or text. It can open apps, point to buttons, click, scroll and type across windows. Sign in with ChatGPT, use your own API key, or [keep everything on your computer](docs/local.md). Voice works as soon as you install it on Mac and Windows.
-
-**[Download Opensky](#download)** · [33-second demo](https://saadkamal.github.io/opensky/#demo) · [Quick start](#quick-start) · [Compare with Skydive](#opensky-vs-openai-skydive) · [FAQ](#frequently-asked-questions) · [74 languages](docs/languages/README.md)
-
-**📣 [Thank you, and where I want to take Opensky](ANNOUNCEMENT.md).** A note from Saad to everyone who’s using Opensky or helping to build it.
-
-[Community discussions](https://github.com/saadkamal/opensky/discussions) · [Roadmap and where to help](ROADMAP.md) · [Product guide](PRODUCT.md) · [Every screen](design/SCREENS.md) · [Contributing](CONTRIBUTING.md) · [Security and privacy](SECURITY.md) · [How decisions are made](GOVERNANCE.md)
+**[GitHub Repository](https://github.com/mrjiyadkhalil/OpenDive)** · **[What's New in OpenDive](OPENDIVE.md)** · **[Quick Start](#quick-start)** · **[FAQ](#frequently-asked-questions)**
 
 <p align="center">
   <a href="https://saadkamal.github.io/opensky/#demo"><img src="docs/demo/opensky.gif" width="640" alt="Asked to pull up reviews for a pink camera, Opensky opens the review and spots that it covers the white version."></a>

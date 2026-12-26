@@ -775,11 +775,31 @@ const pages = {
           prefs.oneWindow,
           attempt((on) => set("oneWindow", on)),
         ),
-      toggles(
-        tr("Slower mouse"),
-        tr("So you can follow along"),
-        prefs.slow,
-        attempt((on) => set("slow", on)),
+      h(
+        ".row",
+        null,
+        words(tr("Cursor speed"), tr("Slow, normal, or fast glide while working")),
+        h(
+          ".seg",
+          null,
+          ...[
+            ["slow", tr("Slow")],
+            ["normal", tr("Normal")],
+            ["fast", tr("Fast")],
+          ].map(([id, label]) =>
+            h(
+              "button",
+              {
+                className:
+                  (prefs.cursorSpeed || (prefs.slow ? "slow" : "normal")) === id
+                    ? "on"
+                    : "",
+                onclick: quietly(() => set("cursorSpeed", id)),
+              },
+              label,
+            ),
+          ),
+        ),
       ),
       prefs.controlNames &&
         toggles(
