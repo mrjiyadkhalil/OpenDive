@@ -68,11 +68,13 @@ const {
   transcribe,
   endpoint,
   usePackagedWhisper,
+  useDeepgram,
   expectLanguages,
   WhisperUnavailable,
 } = require("./local-services");
 const { WhisperServer } = require("./whisper");
 const { Subscription, Server } = require("./codex");
+const { OpenCode } = require("./opencode");
 const { OpenRouter, OpenRouterText, catalog } = require("./openrouter");
 const { OpenAI, Google } = require("./openai");
 const { TrustedRouter, trustedRouterModels } = require("./trustedrouter");
@@ -289,6 +291,11 @@ const packagedPrograms = (name) =>
         (mac ? "mac" : "win") + "-" + process.arch,
       );
 function packagedWhisper() {
+  const deepgramKey = providerEnv.DEEPGRAM_API_KEY || providerEnv.DEEPGRAM_API;
+  if (deepgramKey) {
+    useDeepgram(deepgramKey, providerEnv.DEEPGRAM_MODEL);
+    return;
+  }
   if (linux || process.env.OPENSKY_WHISPER_PORT) return;
   const server = new WhisperServer(packagedPrograms("whisper"), {
     translated: windows && app.runningUnderARM64Translation,
@@ -2147,11 +2154,13 @@ async function pointerRests(check) {
   }
 }
 const wakeGate = new WakeWordGate({ windowMs: 10000 });
-const autoResume = new AutoResume({ idleMs: 3500, pollMs: 200 });
+const autoResume = new AutoResume({ idleMs: 1000, pollMs: 150 });
 const actionHistory = new ActionHistory(30);
 let routineStore;
 function routines() {
-  routineStore ??= new RoutineStore(app.getPath("userData"));
+  routineStore ??= new RoutineStore(
+    typeof app?.getPath === "function" ? app.getPath("userData") : os.tmpdir(),
+  );
   return routineStore;
 }
 function scheduleAutoResume() {
@@ -2164,7 +2173,7 @@ function scheduleAutoResume() {
   )
     return;
   autoResume.schedule({
-    idleMs: 3500,
+    idleMs: 1000,
     readCursor: () => cursor(),
     readActivity: () => ({
       typing: !!driver.typing?.(),
@@ -2205,16 +2214,8 @@ function arm() {
     countInput();
     voiceStrokes = driver.strokes?.();
   }
-  // Watch mouse movement as well as keyboard so touching either auto-pauses.
-  let armMouse = null;
-  if (ownPointer) {
-    armMouse = watchMovement(config.pointerMode);
-    try {
-      armMouse(screen.getCursorScreenPoint());
-    } catch {
-      armMouse = null;
-    }
-  }
+  // Only pause on actual mouse button press, keyboard input, or focus change
+  // so moving the mouse casually while the AI thinks does not auto-pause.
   let reading = false;
   const id = (monitor = setInterval(
     async () => {
@@ -2236,9 +2237,7 @@ function arm() {
         }
         if (bar.isDestroyed()) return disarm();
         typing = driver.typing() || typedDuringVoice();
-        mouseTouched =
-          !!driver.pressing?.() ||
-          (ownPointer && !!armMouse && armMouse(screen.getCursorScreenPoint()));
+        mouseTouched = !!driver.pressing?.();
         if (typing && ownPointer && !bar.isFocused()) {
           // Keep following the request, but reserve the keyboard for the
           // person until the turn ends, including gaps between keystrokes.
@@ -3401,6 +3400,7 @@ function connect(overrideMode) {
     vercel: Vercel,
     deepseek: DeepSeek,
     custom: CustomGateway,
+    opencode: OpenCode,
   }[mode];
   let settled;
   // Only when a request is on its way. While somebody is still talking, the
@@ -3506,6 +3506,11 @@ function connect(overrideMode) {
       if (spokenStop(text)) {
         stop();
         return tr("Stopped");
+      }
+      const resumeAct = matchResumePhrase(text);
+      if (resumeAct) {
+        setTimeout(() => carryOnRequest(resumeAct), 0);
+        return tr(resumeAct === "retry" ? "Trying again…" : "Carrying on…");
       }
       if (request?.readOnly) return undefined;
       if (learningCommand(text)) {
@@ -4420,8 +4425,33 @@ async function handleRoutineCommand(cmd, fromVoice = false) {
     });
   }
 }
+function matchResumePhrase(input) {
+  if (!request || lesson) return null;
+  const normalized = String(input || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[.!?।]+$/u, "")
+    .trim();
+  if (
+    /^(carry on|continue|resume|go on|keep going|ক্যারি অন|চালিয়ে যাও)$/u.test(
+      normalized,
+    )
+  )
+    return "carry";
+  if (
+    /^(try again|retry|again|ট্রাই এগেইন|আবার চেষ্টা করো|আবার করো)$/u.test(
+      normalized,
+    )
+  )
+    return "retry";
+  return null;
+}
 async function run(input, command) {
   autoResume.cancel();
+  if (command === undefined) {
+    const resumeAct = matchResumePhrase(input);
+    if (resumeAct) return carryOnRequest(resumeAct);
+  }
   if (desktopCommand(input))
     return end("note", tr("Type computer commands in the bar."));
   if (windowOnly.active && !windowOnly.pin) {

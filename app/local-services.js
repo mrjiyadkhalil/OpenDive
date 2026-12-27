@@ -101,7 +101,17 @@ async function verifyOllama(model, request = fetch, signal) {
   )
     throw Error("Choose an installed Ollama model with vision support.");
 }
+let deepgramKey = "";
+let deepgramModel = "nova-3";
+function useDeepgram(key, model) {
+  deepgramKey = typeof key === "string" ? key.trim() : "";
+  deepgramModel =
+    typeof model === "string" && model.trim() ? model.trim() : "nova-3";
+}
 async function ready(name, request = fetch, signal) {
+  if (name === "whisper" && deepgramKey) {
+    return "https://api.deepgram.com";
+  }
   if (name === "whisper" && packaged) {
     // Never look for another speech server when this installation is damaged.
     if (packaged.incomplete)
@@ -280,7 +290,47 @@ function likeliest(odds) {
     }
   return best;
 }
-async function transcribe(wav, request, signal, language, tr) {
+async function transcribe(wav, request = fetch, signal, language, tr) {
+  if (deepgramKey) {
+    const audio = Buffer.from(wav.split(",")[1], "base64");
+    const params = new URLSearchParams({
+      model: deepgramModel,
+      smart_format: "true",
+    });
+    if (language && language !== "auto") {
+      params.set("language", language);
+    } else {
+      params.set("detect_language", "true");
+    }
+    const requestSignal = AbortSignal.any([
+      ...(signal ? [signal] : []),
+      AbortSignal.timeout(whisperTimeout),
+    ]);
+    const res = await request(
+      `https://api.deepgram.com/v1/listen?${params.toString()}`,
+      {
+        method: "POST",
+        redirect: "error",
+        signal: requestSignal,
+        headers: {
+          Authorization: "Token " + deepgramKey,
+          "Content-Type": "audio/wav",
+        },
+        body: audio,
+      },
+    );
+    if (!res.ok) {
+      throw Error(
+        res.status === 401 || res.status === 403
+          ? "Check your DEEPGRAM_API_KEY."
+          : `Deepgram transcription failed (${res.status}).`,
+      );
+    }
+    const data = await res.json();
+    return (
+      data?.results?.channels?.[0]?.alternatives?.[0]?.transcript?.trim() || ""
+    );
+  }
   const token = whisperLanguage(language);
   if (!token)
     throw Error(
@@ -378,6 +428,7 @@ async function transcribe(wav, request, signal, language, tr) {
 module.exports = {
   WhisperUnavailable,
   usePackagedWhisper,
+  useDeepgram,
   expectLanguages,
   canPreviewSpeech,
   studioId,

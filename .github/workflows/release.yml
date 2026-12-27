@@ -1,0 +1,160 @@
+name: Release OpenDive (Windows, macOS, Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout OpenDive
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build bundled servers
+        run: npm run servers
+
+      - name: Bypass cross-spawn makensis.cmd wrapper bug on Windows
+        shell: pwsh
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const target = path.join("node_modules", "cross-spawn", "index.js");
+            const src = fs.readFileSync(target, "utf8");
+            const marker = "function spawn(command, args, options) {";
+            if (!src.includes(marker)) throw new Error("Could not find spawn() in cross-spawn/index.js");
+            const hook = `function spawn(command, args, options) {
+              if (typeof command === "string" && /makensis\\.cmd$/i.test(command)) {
+                const fs = require("fs");
+                const path = require("path");
+                const base = path.dirname(command);
+                const findExe = (dir) => {
+                  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                    const full = path.join(dir, entry.name);
+                    if (entry.isFile() && /^makensis\\.exe$/i.test(entry.name)) return full;
+                    if (entry.isDirectory()) {
+                      const hit = findExe(full);
+                      if (hit) return hit;
+                    }
+                  }
+                  return null;
+                };
+                const exe = findExe(base);
+                if (exe) command = exe;
+              }`;
+            fs.writeFileSync(target, src.replace(marker, hook), "utf8");
+          '
+
+      - name: Build Windows installer (.exe) and portable (.zip)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout OpenDive
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build bundled servers
+        run: npm run servers
+
+      - name: Build macOS (.dmg and .zip)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --mac --arm64 --publish never
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            dist/*.dmg
+            dist/*.zip
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OpenDive
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Linux (.AppImage and .tar.gz)
+        run: npm run dist:linux
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            dist/*.AppImage
+            dist/*.tar.gz
+
+  publish-release:
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OpenDive
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v$(node -p "require('./package.json').version")"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "OpenDive ${TAG}" \
+              --notes "OpenDive multi-platform release for Windows, macOS, and Linux."
+          fi

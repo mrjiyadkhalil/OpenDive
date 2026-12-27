@@ -112,6 +112,7 @@ function aiLine() {
 function aiStatus() {
   const id = prefs.provider;
   if (id === "chatgpt") return tr("Signed in");
+  if (id === "opencode") return tr("Uses local OpenCode CLI");
   if (["here", "ollama", "studio", "minicpm"].includes(id))
     return tr("On {computer}", { computer: here() });
   const saved = prefs.credentials[id];
@@ -300,6 +301,34 @@ const pages = {
             return connect(value.slice(0, at), value.slice(at + 1));
           }),
         ),
+      prefs.provider === "opencode" &&
+        (() => {
+          const input = h("input.field", {
+            type: "text",
+            value: prefs.models?.opencode || "",
+            placeholder: tr("Default (or provider/model)"),
+            ariaLabel: tr("OpenCode model"),
+            onkeydown: (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                save.click();
+              }
+            },
+          });
+          const save = h(
+            "button.btn",
+            {
+              type: "button",
+              onclick: quietly(() => connect("opencode", input.value.trim())),
+            },
+            tr("Save"),
+          );
+          return row(
+            tr("Model"),
+            tr("Leave blank to use OpenCode’s default model"),
+            h("div.inline", input, save),
+          );
+        })(),
       (chat ||
         browsable.includes(prefs.provider) ||
         ["custom", "ollama"].includes(prefs.provider)) &&
@@ -447,6 +476,17 @@ const pages = {
       );
     return [
       opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
+      opens(
+        "OpenCode CLI",
+        tr("Routes requests through your local opencode CLI"),
+        quietly(async () => {
+          if (
+            (await connect("opencode", prefs.models?.opencode || "")) &&
+            page === "switch"
+          )
+            go("ai");
+        }),
+      ),
       opens(
         tr("On {computer}", { computer: here() }),
         tr("Private and free. One 1.9 GB download."),
@@ -778,7 +818,10 @@ const pages = {
       h(
         ".row",
         null,
-        words(tr("Cursor speed"), tr("Slow, normal, or fast glide while working")),
+        words(
+          tr("Cursor speed"),
+          tr("Slow, normal, or fast glide while working"),
+        ),
         h(
           ".seg",
           null,

@@ -69,11 +69,13 @@ function movePointer(step, pixel) {
   const speed = step.cursorSpeed || (step.slow ? "slow" : "normal");
   peak.className = "pointer speed-" + speed + " moving";
   peak.style.transform = at;
-  clearTimeout(peak._moveTimer);
-  peak._moveTimer = setTimeout(
-    () => peak?.classList.remove("moving"),
-    speed === "slow" ? 680 : speed === "fast" ? 160 : 360,
-  );
+  if (typeof clearTimeout === "function") clearTimeout(peak._moveTimer);
+  if (typeof setTimeout === "function") {
+    peak._moveTimer = setTimeout(
+      () => peak?.classList.remove("moving"),
+      speed === "slow" ? 680 : speed === "fast" ? 160 : 360,
+    );
+  }
 }
 function tapPointer() {
   if (!peak) return;

@@ -60,7 +60,14 @@ const variables = {
 function takeProviderEnvironment(env) {
   const settings = Object.create(null);
   const names = new Set(Object.values(variables));
-  for (const name of [...names, "OPENSKY_CUSTOM_BASE_URL", "OPENSKY_MODEL"]) {
+  for (const name of [
+    ...names,
+    "OPENSKY_CUSTOM_BASE_URL",
+    "OPENSKY_MODEL",
+    "DEEPGRAM_API_KEY",
+    "DEEPGRAM_API",
+    "DEEPGRAM_MODEL",
+  ]) {
     if (env[name] !== undefined) settings[name] = env[name];
   }
   // Windows names are case-insensitive. A spread copy of process.env isn't.
@@ -93,6 +100,7 @@ const defaults = {
   studio: "",
   minicpm: "MiniCPM-o 4.5",
   chatgpt: "",
+  opencode: "",
 };
 
 // Keep existing fallback priority so adding another key does not reroute requests.
@@ -174,6 +182,8 @@ function validModel(id, model) {
   // A custom ID is sent as a JSON string. Gateways can use names like @org/model+vision.
   if (id === "custom")
     return !!model.trim() && /^[^\p{Cc}]{1,256}$/u.test(model);
+  if (id === "opencode")
+    return !model.trim() || /^[~a-zA-Z0-9._:/#-]{1,160}$/.test(model.trim());
   return /^[~a-zA-Z0-9._:/-]{1,160}$/.test(model);
 }
 function saveConfig(config, prefs, storage, env = process.env) {

@@ -95,7 +95,8 @@ const korean = {
   "Needs to see the screen and answer quickly":
     "화면을 보고 빠르게 답할 수 있어야 합니다",
   "Connecting ChatGPT": "ChatGPT 연결 중",
-  "OpenDive handles each of these for you.": "OpenDive가 모두 알아서 처리합니다.",
+  "OpenDive handles each of these for you.":
+    "OpenDive가 모두 알아서 처리합니다.",
   "{done} of {total} MB": "{done} / {total}MB",
   "{done} of {total} GB": "{done} / {total}GB",
   Added: "추가됨",
@@ -569,7 +570,8 @@ const korean = {
   "Slower. You approve each step.": "더 느립니다. 단계마다 승인합니다.",
   Never: "안 함",
   "Never asks": "확인하지 않음",
-  "OpenDive acts without checking with you.": "OpenDive가 확인 없이 작업합니다.",
+  "OpenDive acts without checking with you.":
+    "OpenDive가 확인 없이 작업합니다.",
   "A wrong click could send, buy or delete something. Stop still works at any time.":
     "잘못 클릭하면 전송, 구매 또는 삭제될 수 있습니다. 언제든지 중지할 수 있습니다.",
   "You can always say or press Stop.":
@@ -660,7 +662,8 @@ const korean = {
     "요청과 함께 {service}(으)로 전송됩니다. 비밀번호는 입력하지 마세요.",
   Save: "저장",
   "Check every day": "매일 확인",
-  "OpenDive keeps itself up to date": "OpenDive가 스스로 최신 상태를 유지합니다",
+  "OpenDive keeps itself up to date":
+    "OpenDive가 스스로 최신 상태를 유지합니다",
   "Once a day, it gets new versions from GitHub and installs them when you quit. GitHub sees your internet address, but nothing you say or do.":
     "하루에 한 번 GitHub에서 새 버전을 받아 종료할 때 설치합니다. GitHub에는 인터넷 주소만 보이고, 말하거나 하는 일은 전달되지 않습니다.",
   "This copy can’t update itself. Download the new one.":
@@ -874,7 +877,8 @@ const korean = {
   Working: "작업 중",
 
   "Quit OpenDive": "OpenDive 종료",
-  "OpenDive · Sharing screen and microphone": "OpenDive · 화면 및 마이크 공유 중",
+  "OpenDive · Sharing screen and microphone":
+    "OpenDive · 화면 및 마이크 공유 중",
   "OpenDive · Listening": "OpenDive · 듣는 중",
   "OpenDive · Working": "OpenDive · 작업 중",
   "Listening…": "듣는 중…",
